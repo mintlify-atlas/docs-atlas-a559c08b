@@ -1,7 +1,7 @@
 ---
 title: "Configure Judicial Backend: Environment Variables Reference"
 sidebarTitle: "Configuration"
-description: "Complete reference for all environment variables required by Judicial Backend, including server, database, authentication, CORS, and rate limiting settings."
+description: "Complete reference for every environment variable accepted by Judicial Backend, including server, database, auth, CORS, and rate-limiting settings."
 ---
 
 Judicial Backend reads all runtime configuration from environment variables loaded by `dotenv` at startup (via `src/config/envs.ts`). Values are parsed, type-coerced, and validated before the HTTP server binds to any port — if a required variable is absent the process exits immediately with a fatal log message. This page documents every variable, its type, default value, and effect on the running system.

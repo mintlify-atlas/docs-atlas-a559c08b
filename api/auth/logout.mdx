@@ -1,7 +1,7 @@
 ---
 title: "POST /api/auth/logout — Revoke Session and Clear Cookie"
 sidebarTitle: "POST /logout"
-description: "POST /api/auth/logout revokes the session on the external auth service and clears the httpOnly refreshToken cookie. Local session closes even if revocation fails."
+description: "POST /api/auth/logout clears the httpOnly refreshToken cookie and revokes the external session. The local session always closes even if revocation fails."
 ---
 
 The logout endpoint terminates the user's session in two steps: it forwards the current `refreshToken` cookie to the external auth service's revocation endpoint (`/api/AuthJWT/Revoke`), then unconditionally clears the `refreshToken` cookie on the client. Even if the external revocation call fails — for example, because the auth service is temporarily unavailable — the local cookie is still cleared and the backend considers the session closed.
@@ -54,12 +54,12 @@ After this response, the `refreshToken` cookie is no longer present in the clien
 
 ## Error Responses
 
-| Status | Description |
-|---|---|
-| 503 | External revocation call failed — the local session is still closed and the cookie is still cleared |
+This endpoint has **no client-visible error responses**. The backend always returns `200 OK`.
+
+If the external revocation call fails — for example because the auth service is temporarily down — the controller catches the error internally, logs a warning, and continues. The `refreshToken` cookie is cleared regardless. From the client's perspective, logout always succeeds.
 
 <Note>
-  Even when the external auth service is unreachable and returns a 503, the backend catches the error internally, logs a warning, and proceeds to clear the local `refreshToken` cookie. From the client's perspective the logout always succeeds: the cookie is gone, and any previously issued `access_token` will expire naturally when its `exp` claim is reached.
+  Because external revocation errors are caught inside a `try/catch` in the controller, a `503` from the external auth service is **never forwarded to the client**. The cookie is always cleared and the response is always `200 OK`. Any previously issued `access_token` remains valid until its `exp` claim expires — keep `access_token` lifetimes short if immediate invalidation is required.
 </Note>
 
 ---

@@ -239,20 +239,20 @@ All export routes are protected by the JWT `protect` middleware. Query parameter
 
 ```text
 Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
-Content-Disposition: attachment; filename=apelaciones.xlsx
+Content-Disposition: attachment; filename="reporte.xlsx"
 ```
 
 ### Example — download with curl
 
 ```bash
-curl -o apelaciones.xlsx \
+curl -o reporte.xlsx \
   'http://localhost:4000/api/busquedas/exportar-excel?idSala=1' \
   -H 'Authorization: Bearer <token>'
 ```
 
 ```bash
 # Statistics export (POST with filter body)
-curl -o estadisticas.xlsx \
+curl -o reporte.xlsx \
   -X POST \
   'http://localhost:4000/api/estadisticas/exportar' \
   -H 'Authorization: Bearer <token>' \
@@ -282,7 +282,7 @@ BusquedaApelacionService.exportarExcel(filtros)
   │
   ▼
 res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-res.setHeader('Content-Disposition', 'attachment; filename=apelaciones.xlsx')
+res.setHeader('Content-Disposition', 'attachment; filename="reporte.xlsx"')
 res.send(buffer)
 ```
 

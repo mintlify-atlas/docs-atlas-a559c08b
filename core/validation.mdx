@@ -123,7 +123,7 @@ export class LoginDto {
 
 ### `CreateApelacionDTO` — conditional validation with `@ValidateIf`
 
-Some fields are only required when a specific materia (subject area) is selected. `@ValidateIf` lets the DTO express that logic declaratively:
+Many fields are only required when a specific materia (subject area) is selected. `@ValidateIf` lets the DTO express that logic declaratively without branching logic in the controller. The full DTO also composes three nested classes — `CreateRelacionDTO`, `CreateParteDTO`, and `CreateDelitoRelacionDTO` — which are validated recursively through `@ValidateNested`:
 
 ```typescript
 import { Type } from 'class-transformer';
@@ -133,12 +133,68 @@ import {
     ValidateNested, ArrayMinSize, MaxLength,
 } from 'class-validator';
 
+export class CreateDelitoRelacionDTO {
+    @IsInt({ message: 'El delito debe ser un número entero' })
+    @IsNotEmpty({ message: 'El id del delito es requerido' })
+    idDelito!: number;
+}
+
+export class CreateParteDTO {
+    @IsString({ message: 'El nombre debe ser texto' })
+    @IsNotEmpty({ message: 'El nombre es requerido' })
+    nombre!: string;
+
+    @IsOptional()
+    @IsString({ message: 'La dirección debe ser texto' })
+    direccion?: string;
+
+    @IsBoolean({ message: 'El campo menorEdad debe ser verdadero o falso' })
+    @IsNotEmpty({ message: 'El campo menorEdad es requerido' })
+    menorEdad!: boolean;
+
+    @IsInt({ message: 'El tipo de parte debe ser un número entero' })
+    @IsNotEmpty({ message: 'El tipo de parte es requerido' })
+    idTipoParte!: number;
+
+    @IsInt({ message: 'El campo sexo debe ser un número entero' })
+    @IsNotEmpty({ message: 'El campo sexo es requerido' })
+    idSexo!: number;
+}
+
+export class CreateRelacionDTO {
+    @IsNotEmpty({ message: 'El ofendido es requerido' })
+    @ValidateNested()
+    @Type(() => CreateParteDTO)
+    ofendido!: CreateParteDTO;
+
+    @IsNotEmpty({ message: 'El procesado es requerido' })
+    @ValidateNested()
+    @Type(() => CreateParteDTO)
+    procesado!: CreateParteDTO;
+
+    @IsArray({ message: 'Los delitos deben ser un arreglo' })
+    @ArrayMinSize(1, { message: 'Debe haber al menos un delito por relación' })
+    @ValidateNested({ each: true })
+    @Type(() => CreateDelitoRelacionDTO)
+    delitoRelaciones!: CreateDelitoRelacionDTO[];
+}
+
 export class CreateApelacionDTO {
     @IsInt({ message: 'La materia debe ser un número entero' })
     @IsNotEmpty({ message: 'La materia es requerida' })
     idMateria!: number;
 
-    // Required only when idMateria === 5 (penal)
+    // Fields required only for materia penal (idMateria === 5)
+    @ValidateIf((o) => o.idMateria === 5)
+    @IsInt({ message: 'La apelación debe ser un número entero' })
+    @IsNotEmpty({ message: 'La apelación es requerida para materia penal' })
+    idApelacion?: number;
+
+    @ValidateIf((o) => o.idMateria === 5)
+    @IsInt({ message: 'El tipo de apelación debe ser un número entero' })
+    @IsNotEmpty({ message: 'El tipo de apelación es requerido para materia penal' })
+    idTipoApelacion?: number;
+
     @ValidateIf((o) => o.idMateria === 5)
     @IsDateString({}, { message: 'La fecha auto debe ser un formato YYYY-MM-DD' })
     @IsNotEmpty({ message: 'La fecha auto es requerida' })
@@ -149,11 +205,77 @@ export class CreateApelacionDTO {
     @IsNotEmpty({ message: 'El expediente/causa es requerido' })
     expedienteCausa?: string;
 
-    // Required only when idMateria === 6 (indígena)
+    @ValidateIf((o) => o.idMateria === 5)
+    @IsInt({ message: 'El tipo de escrito debe ser un número entero' })
+    @IsNotEmpty({ message: 'El tipo de escrito es requerido para materia penal' })
+    idTipoEscrito?: number;
+
+    @ValidateIf((o) => o.idMateria === 5)
+    @IsInt({ message: 'El juzgado debe ser un número entero' })
+    @IsNotEmpty({ message: 'El juzgado es requerido para materia penal' })
+    idJuzgado?: number;
+
+    @ValidateIf((o) => o.idMateria === 5)
+    @IsOptional()
+    @IsString({ message: 'El folio de oficio debe ser texto' })
+    folioOficio?: string;
+
+    @ValidateIf((o) => o.idMateria === 5)
+    @IsOptional()
+    @IsString({ message: 'El expediente acumulado debe ser texto' })
+    @MaxLength(10, { message: 'El expediente acumulado no puede exceder los 10 caracteres' })
+    expedienteAcumulado?: string;
+
+    @ValidateIf((o) => o.idMateria === 5)
+    @IsOptional()
+    @IsInt({ message: 'Las fojas deben ser un número entero' })
+    fojas?: number;
+
+    @ValidateIf((o) => o.idMateria === 5)
+    @IsOptional()
+    @IsString({ message: 'Las observaciones deben ser texto' })
+    observaciones?: string;
+
+    // Fields required only for materia indígena (idMateria === 6)
+    @ValidateIf((o) => o.idMateria === 6)
+    @IsInt({ message: 'El municipio debe ser un número entero' })
+    @IsNotEmpty({ message: 'El municipio es requerido para materia indígena' })
+    idMunicipio?: number;
+
+    @ValidateIf((o) => o.idMateria === 6)
+    @IsInt({ message: 'La localidad debe ser un número entero' })
+    @IsNotEmpty({ message: 'La localidad es requerida para materia indígena' })
+    idLocalidad?: number;
+
+    @ValidateIf((o) => o.idMateria === 6)
+    @IsInt({ message: 'La etnia debe ser un número entero' })
+    @IsNotEmpty({ message: 'La etnia es requerida para materia indígena' })
+    idEtnia?: number;
+
+    @ValidateIf((o) => o.idMateria === 6)
+    @ValidateIf((o) => o.idEtnia === 17)
+    @IsString({ message: 'El campo otroEtnia debe ser texto' })
+    @IsNotEmpty({ message: 'La otroEtnia es requerida para materia indígena' })
+    otroEtnia?: string;
+
     @ValidateIf((o) => o.idMateria === 6)
     @IsString({ message: 'El lugar de hechos debe ser texto' })
     @IsNotEmpty({ message: 'El lugar de hechos es requerida para materia indígena' })
     lugarHechos?: string;
+
+    @ValidateIf((o) => o.idMateria === 6)
+    @IsOptional()
+    @IsString({ message: 'El asunto debe ser texto' })
+    asunto?: string;
+
+    // Common fields
+    @IsOptional()
+    @IsBoolean({ message: 'El campo esReposicion debe ser verdadero o falso' })
+    esReposicion!: boolean;
+
+    @IsOptional()
+    @IsInt({ message: 'El Magistrado debe ser un número entero' })
+    idMagistrado!: number;
 
     @IsArray({ message: 'Las relaciones deben ser un arreglo' })
     @ArrayMinSize(1, { message: 'Debe haber al menos una relación' })

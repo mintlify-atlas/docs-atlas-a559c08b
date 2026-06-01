@@ -8,7 +8,7 @@ The Judicial Backend generates court-ready PDF documents using [pdfmake](https:/
 
 <CardGroup cols={2}>
   <Card title="PdfPrinter" icon="print">
-    `src/shared/pdf/pdf.printer.ts` — singleton that loads the Roboto font family from `public/fonts/` and exposes a single `imprimir()` method.
+    `src/shared/pdf/pdf.printer.ts` — class that loads the Roboto font family from `public/fonts/` at module load time and exposes a single `imprimir()` method.
   </Card>
   <Card title="PdfBuilder" icon="file-pdf">
     `src/shared/pdf/pdf.builder.ts` — abstract class that assembles the full `TDocumentDefinitions` object: page size, margins, institutional header, footer with pagination, and merged styles.
@@ -268,20 +268,20 @@ All export routes are protected by the JWT `protect` middleware.
 
 ```text
 Content-Type: application/pdf
-Content-Disposition: attachment; filename=apelaciones.pdf
+Content-Disposition: attachment; filename="reporte.pdf"
 ```
 
 ### Example — download with curl
 
 ```bash
-curl -o apelaciones.pdf \
+curl -o reporte.pdf \
   'http://localhost:4000/api/busquedas/exportar-pdf?idSala=1' \
   -H 'Authorization: Bearer <token>'
 ```
 
 ```bash
 # Flat (plano) variant
-curl -o apelaciones-plano.pdf \
+curl -o reporte.pdf \
   'http://localhost:4000/api/busquedas/plano/exportar-pdf?idSala=1' \
   -H 'Authorization: Bearer <token>'
 ```
@@ -309,7 +309,7 @@ BusquedaApelacionService.exportarPdf(filtros)
   │
   ▼
 res.setHeader('Content-Type', 'application/pdf')
-res.setHeader('Content-Disposition', 'attachment; filename=apelaciones.pdf')
+res.setHeader('Content-Disposition', 'attachment; filename="reporte.pdf"')
 res.send(buffer)
 ```
 

@@ -1,7 +1,7 @@
 ---
-title: "Get Started with Judicial Backend in 5 Steps"
+title: "Clone, Configure, and Run Judicial Backend Locally"
 sidebarTitle: "Quickstart"
-description: "Learn how to clone, configure, and run Judicial Backend locally, then make your first authenticated API call in under 10 minutes."
+description: "Clone, configure, and run Judicial Backend on your local machine, then make your first authenticated API call using a JWT access token."
 ---
 
 This guide walks you through setting up a local development instance of Judicial Backend from scratch. By the end you will have the Express server running, connected to a SQL Server database, and you will have exchanged credentials for a JWT access token that you can use against any protected endpoint.
@@ -118,20 +118,21 @@ This guide walks you through setting up a local development instance of Judicial
       -d '{"usuario": "your-user", "contrasenia": "your-password"}'
     ```
 
-    A successful response returns a JSON body with an `accessToken` field and sets a `Secure; HttpOnly` refresh-token cookie:
+    A successful response returns a JSON body with an `access_token` field and sets a `Secure; HttpOnly` refresh-token cookie:
 
     ```json
     {
       "status": "success",
+      "message": "Inicio de sesión exitoso",
       "data": {
-        "accessToken": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9..."
+        "access_token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9..."
       }
     }
     ```
 
     **Step 5b — Call a protected route using the access token:**
 
-    Copy the `accessToken` value and pass it as a Bearer token. The following request fetches the appeal catalogues for the criminal (`penal`) matter type:
+    Copy the `access_token` value and pass it as a Bearer token. The following request fetches the appeal catalogues for the criminal (`penal`) matter type:
 
     ```bash
     curl http://localhost:4000/api/apelaciones/catalogos?materia=penal \
@@ -156,8 +157,10 @@ This guide walks you through setting up a local development instance of Judicial
 | `npm run build` | Compile TypeScript to `dist/` |
 | `npm start` | Run compiled output from `dist/server.js` |
 | `npm test` | Run Jest test suite |
+| `npm run test:watch` | Run Jest in interactive watch mode |
 | `npm run test:coverage` | Run tests with coverage report |
 | `npm run lint` | Run ESLint on `src/**/*.ts` |
 | `npm run lint:fix` | Auto-fix ESLint violations |
+| `npm run format:check` | Check formatting with Prettier (no writes) |
 | `npm run format:fix` | Auto-format with Prettier |
 | `npm run fix:all` | Run Prettier then ESLint fix in sequence |

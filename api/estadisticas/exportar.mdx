@@ -1,6 +1,6 @@
 ---
-title: "POST /api/estadisticas/exportar — Export Statistics to Excel"
-sidebarTitle: "POST /exportar"
+title: "Estadísticas: Export Statistics to Excel Workbook"
+sidebarTitle: "Exportar Excel"
 description: "POST /api/estadisticas/exportar generates a multi-sheet Excel workbook with flat, grouped, and chart statistics based on the provided filters."
 ---
 
@@ -18,41 +18,66 @@ POST /api/estadisticas/exportar
 
 ## Request body
 
-The request body must be a JSON object containing a `filtros` key with the filter criteria.
+The request body must be a JSON object with a required `filtros` key containing the filter criteria, and an optional `imagenBase64` key for embedding a chart image into the workbook.
 
 **Content-Type:** `application/json`
 
-<ParamField body="idSala" type="integer">
-  Restrict the export to appeals belonging to a specific sala. Accepts the numeric ID of the sala.
+<ParamField body="filtros" type="object" required>
+  Filter criteria object. At least one field inside `filtros` must be present and non-empty. A request body with an empty `filtros` object — or a body that omits all filter keys inside it — will receive a `400 Bad Request` response.
+
+  <Expandable title="filtros fields">
+    <ParamField body="idSala" type="integer">
+      Restrict the export to appeals belonging to a specific sala. Accepts the numeric ID of the sala.
+    </ParamField>
+
+    <ParamField body="idNomenclatura" type="integer">
+      Restrict the export to a specific nomenclatura classification. Accepts the numeric ID of the nomenclatura.
+    </ParamField>
+
+    <ParamField body="idApelacion" type="integer">
+      Restrict the export to a specific appeal type. Accepts the numeric ID of the appeal type.
+    </ParamField>
+
+    <ParamField body="fechaInicio" type="string (date)">
+      Start of the date range applied to appeal reception timestamps. ISO 8601 format: `YYYY-MM-DD`.
+    </ParamField>
+
+    <ParamField body="fechaFin" type="string (date)">
+      End of the date range applied to appeal reception timestamps. ISO 8601 format: `YYYY-MM-DD`.
+    </ParamField>
+  </Expandable>
 </ParamField>
 
-<ParamField body="idNomenclatura" type="integer">
-  Restrict the export to a specific nomenclatura classification. Accepts the numeric ID of the nomenclatura.
-</ParamField>
-
-<ParamField body="idApelacion" type="integer">
-  Restrict the export to a specific appeal type. Accepts the numeric ID of the appeal type.
-</ParamField>
-
-<ParamField body="fechaInicio" type="string (date)">
-  Start of the date range applied to appeal reception timestamps. ISO 8601 format: `YYYY-MM-DD`.
-</ParamField>
-
-<ParamField body="fechaFin" type="string (date)">
-  End of the date range applied to appeal reception timestamps. ISO 8601 format: `YYYY-MM-DD`.
+<ParamField body="imagenBase64" type="string">
+  Optional. A Base64-encoded PNG or JPEG image (e.g. a chart screenshot from the client) to embed in the generated workbook. When provided, the image is inserted into one of the Excel sheets alongside the statistical data.
 </ParamField>
 
 <Note>
-  At least one filter field must be present and non-empty. A request body with an empty `filtros` object — or a body that omits all filter keys — will receive a `400 Bad Request` response.
+  At least one filter field inside `filtros` must be present and non-empty. The filter set is validated using `EstadisticaFiltrosDTO.tieneFiltros()`.
 </Note>
 
 ### Example request body
 
 ```json
 {
-  "idSala": 1,
-  "fechaInicio": "2024-01-01",
-  "fechaFin": "2024-12-31"
+  "filtros": {
+    "idSala": 1,
+    "fechaInicio": "2024-01-01",
+    "fechaFin": "2024-12-31"
+  }
+}
+```
+
+### Example request body with chart image
+
+```json
+{
+  "filtros": {
+    "idSala": 1,
+    "fechaInicio": "2024-01-01",
+    "fechaFin": "2024-12-31"
+  },
+  "imagenBase64": "iVBORw0KGgoAAAANSUhEUgAA..."
 }
 ```
 
@@ -87,7 +112,7 @@ The response is a binary Excel file stream. The file contains **three sheets**:
 
 | Status | Meaning |
 |--------|---------|
-| `400 Bad Request` | The request body contains no valid filter fields, or all filter values are empty. |
+| `400 Bad Request` | The `filtros` object contains no valid filter fields, or all filter values are empty. |
 | `401 Unauthorized` | Missing or invalid `Authorization` bearer token. |
 
 ---
@@ -100,7 +125,7 @@ The response is a binary Excel file stream. The file contains **three sheets**:
 curl -X POST http://localhost:4000/api/estadisticas/exportar \
   -H 'Authorization: Bearer <token>' \
   -H 'Content-Type: application/json' \
-  -d '{"idSala": 1, "fechaInicio": "2024-01-01", "fechaFin": "2024-12-31"}' \
+  -d '{"filtros": {"idSala": 1, "fechaInicio": "2024-01-01", "fechaFin": "2024-12-31"}}' \
   -o estadisticas.xlsx
 ```
 
@@ -110,7 +135,7 @@ curl -X POST http://localhost:4000/api/estadisticas/exportar \
 curl -X POST http://localhost:4000/api/estadisticas/exportar \
   -H 'Authorization: Bearer <token>' \
   -H 'Content-Type: application/json' \
-  -d '{"idNomenclatura": 2, "idApelacion": 5, "fechaInicio": "2023-01-01", "fechaFin": "2023-12-31"}' \
+  -d '{"filtros": {"idNomenclatura": 2, "idApelacion": 5, "fechaInicio": "2023-01-01", "fechaFin": "2023-12-31"}}' \
   -o estadisticas.xlsx
 ```
 
@@ -124,9 +149,11 @@ const response = await fetch('http://localhost:4000/api/estadisticas/exportar', 
     'Content-Type': 'application/json',
   },
   body: JSON.stringify({
-    idSala: 1,
-    fechaInicio: '2024-01-01',
-    fechaFin: '2024-12-31',
+    filtros: {
+      idSala: 1,
+      fechaInicio: '2024-01-01',
+      fechaFin: '2024-12-31',
+    },
   }),
 });
 

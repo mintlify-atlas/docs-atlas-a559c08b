@@ -1,10 +1,10 @@
 ---
 title: "GET /api/apelaciones/detalle — Full Appeal Detail by Folio"
 sidebarTitle: "GET /detalle"
-description: "GET /api/apelaciones/detalle returns the complete record of a judicial appeal including parties, offenses, annexes, and all catalog references, looked up by folio."
+description: "GET /api/apelaciones/detalle returns a judicial appeal full record — parties, offenses, and catalog refs — looked up by folioOficialia."
 ---
 
-Once an appeal has been registered, this endpoint retrieves its complete record by folio number. The response is a fully hydrated object that includes every scalar field on the appeal, all associated catalog lookups (materia, sala, juzgado, magistrado, etc.), and the nested `relaciones` array which carries the parties and offenses for each case relation. Use the `folioOficialia` value returned by `POST /api/apelaciones` to construct the query string.
+Once an appeal has been registered, this endpoint retrieves its complete record by folio number. The response is a fully hydrated object that includes every scalar field on the appeal, all associated catalog lookups (materia, juzgado, magistrado, etc.), and the nested `relaciones` array which carries the parties and offenses for each case relation. Use the `folioOficialia` value returned by `POST /api/apelaciones` to construct the query string.
 
 ---
 

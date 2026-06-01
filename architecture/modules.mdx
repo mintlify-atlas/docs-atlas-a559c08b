@@ -48,12 +48,13 @@ export const createApelacionService = (
     asignacionRepo,     // AsignacionTocaSalaSpRepository — Sala/Toca assignment SP
     folioRepo,          // FolioSpRepository — folio generation SPs
     apelacionRepo,      // ApelacionRepository — ORM CRUD on Apelacion entity
+    getManagerFn = getManager, // optional; defaults to the live DataSource manager
 ) => ({
-    getCatalogos: () => { /* … */ },
+    getCatalogos: (materia: string) => { /* … */ },
     getLocalidades: (idMunicipio: number) => { /* … */ },
     getTiposApelacion: (idApelacion: number) => { /* … */ },
-    getByFolio: (folio: string) => { /* … */ },
-    create: (payload: ApelacionPayload) => { /* … */ },
+    getByFolio: (folioOficialia: string) => { /* … */ },
+    create: (data: CreateApelacionDTO) => { /* … */ },
 });
 ```
 

@@ -1,7 +1,7 @@
 ---
 title: "Authentication in Judicial Backend: BFF Pattern with JWT"
 sidebarTitle: "Overview"
-description: "Judicial Backend uses a BFF (Backend-for-Frontend) authentication pattern, proxying credentials to an external auth API and issuing RS256 JWTs verified via JWKS."
+description: "Judicial Backend uses a BFF (Backend-for-Frontend) pattern, proxying credentials to an external auth API and returning RS256 JWTs verified via JWKS."
 ---
 
 Judicial Backend does not implement its own identity store. Instead it uses the **BFF (Backend-for-Frontend)** pattern: the Express server acts as a proxy between the browser client and a dedicated external authentication API. Clients never communicate with that external API directly — they only talk to this backend, which forwards credentials, holds the `refreshToken` in a secure server-set cookie, and returns a short-lived `access_token` for use in subsequent API calls.

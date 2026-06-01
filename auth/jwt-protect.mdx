@@ -1,7 +1,7 @@
 ---
 title: "JWT Verification with RS256 and JWKS in protect Middleware"
 sidebarTitle: "JWT Protection"
-description: "How the protect middleware verifies RS256 JWTs using JWKS endpoint discovery, validates issuer and audience claims, and populates req.user for downstream handlers."
+description: "How Judicial Backend's protect middleware verifies RS256 JWTs using JWKS key discovery, validates iss and aud claims, and populates req.user for handlers."
 ---
 
 Every protected route in Judicial Backend is guarded by the `protect` middleware, defined in `src/modules/auth/middlewares/protect.middleware.ts`. It accepts only RS256-signed JWTs whose public key is fetched on-demand from the external authentication API's JWKS endpoint. On success it attaches the decoded payload to `req.user` and calls `next()`; on any failure it raises a typed `AppError` that the global error handler converts into a `401` response.

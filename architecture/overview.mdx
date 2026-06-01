@@ -107,6 +107,7 @@ export const createApelacionService = (
     asignacionRepo,
     folioRepo,
     apelacionRepo,
+    getManagerFn = getManager, // optional; defaults to the live DataSource manager
 ) => ({
     // service methods …
 });
