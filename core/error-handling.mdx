@@ -1,0 +1,195 @@
+---
+title: "Centralized Error Handling with AppError"
+sidebarTitle: "Error Handling"
+description: "How Judicial Backend classifies, logs, and responds to errors using AppError, asyncHandler, and the global Express error middleware."
+---
+
+Judicial Backend uses a unified error-handling pipeline built on three layers: the `AppError` class that represents any anticipated failure, the `asyncHandler` wrapper that captures rejections from async controllers, and a global Express error middleware that classifies, logs, and serializes every error into a consistent JSON response. This approach ensures that no error reaches the client in an ambiguous or information-leaking form.
+
+## The `AppError` Class
+
+`AppError` extends the native `Error` class and is the canonical way to signal expected failures — invalid input, missing records, unauthorized access, and similar scenarios. Because it is thrown intentionally, it is treated as an **operational** error: the server is functioning correctly, and the error is a legitimate response to a bad request or a missing resource.
+
+```typescript
+export class AppError extends Error {
+    public readonly statusCode: number;
+    public readonly code: string;
+    public readonly details?: unknown;
+
+    constructor(message: string, statusCode = 500, code = 'INTERNAL_ERROR', details?: unknown) {
+        super(message);
+
+        this.statusCode = statusCode;
+        this.code = code;
+        this.details = details;
+
+        Object.setPrototypeOf(this, AppError.prototype);
+    }
+}
+```
+
+| Field        | Type      | Description                                                                  |
+|--------------|-----------|------------------------------------------------------------------------------|
+| `message`    | `string`  | Human-readable description of the error (shown to the client for 4xx only). |
+| `statusCode` | `number`  | HTTP status code; defaults to `500`.                                         |
+| `code`       | `string`  | Machine-readable identifier, e.g. `APELACION_NOT_FOUND`; defaults to `INTERNAL_ERROR`. |
+| `details`    | `unknown` | Optional extra context (validation fields, debug hints). Optional.          |
+
+### Throwing an `AppError` in a service
+
+```typescript
+throw new AppError('Apelación no encontrada', 404, 'APELACION_NOT_FOUND');
+```
+
+The three arguments map directly to `message`, `statusCode`, and `code`. Pass a fourth argument when you need structured detail:
+
+```typescript
+throw new AppError('Parámetros inválidos', 400, 'BAD_REQUEST', { campo: 'idMateria' });
+```
+
+## Operational vs Critical Errors
+
+| Category    | Source                            | Logged as | Client message                       |
+|-------------|-----------------------------------|-----------|--------------------------------------|
+| Operational | `AppError` instance               | `warn` (4xx) / `error` (5xx) | Real message (4xx) or generic (5xx) |
+| Critical    | Unhandled `Error` or unknown value | `error`   | `"Error interno del servidor"`       |
+
+<Note>
+  Unhandled, non-operational errors never expose stack traces or internal details to the client in any environment. The stack is logged server-side via Pino, but the HTTP response always returns the generic string `"Error interno del servidor"` with a `500` status.
+</Note>
+
+## `asyncHandler` Wrapper
+
+Every async controller must be wrapped with `asyncHandler` so that rejected promises are forwarded to Express's error middleware rather than causing an unhandled rejection crash.
+
+```typescript
+type AsyncController = (req: Request, res: Response, next: NextFunction) => Promise<unknown>;
+
+export const asyncHandler = (fn: AsyncController) => {
+    return (req: Request, res: Response, next: NextFunction) => {
+        return Promise.resolve(fn(req, res, next)).catch(next);
+    };
+};
+```
+
+Usage in a route module:
+
+```typescript
+import { asyncHandler } from '../../../core/handlers/async-handler';
+
+export const ApelacionController = {
+    create: asyncHandler(async (req: Request, res: Response) => {
+        const nuevaApelacion = await ApelacionService.create(req.body);
+        return responseUtil.created(res, { id: nuevaApelacion?.id });
+    }),
+};
+```
+
+Any `throw` inside the wrapped function — including `throw new AppError(...)` — is caught by `.catch(next)` and passed to the global error handler automatically.
+
+## `globalErrorHandler` Middleware
+
+Registered as the last middleware in the Express application, `globalErrorHandler` is the single exit point for all errors.
+
+```typescript
+export const globalErrorHandler = (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    // Operational errors (AppError)
+    if (err instanceof AppError) {
+        if (err.statusCode < 500) {
+            logger.warn({ code: err.code, message: err.message, details: err.details });
+        } else {
+            logger.error({ code: err.code, message: err.message, stack: err.stack });
+        }
+
+        if (err.statusCode === 400 && err.details) {
+            return responseUtil.validationError(res, err.details);
+        }
+
+        const safeMessage = err.statusCode >= 500 ? 'Error interno del servidor' : err.message;
+        return responseUtil.error(res, safeMessage, err.statusCode);
+    }
+
+    // Critical / unknown errors
+    if (err instanceof Error) {
+        logger.error({ type: err.name, message: err.message, stack: err.stack });
+    } else {
+        logger.error({ message: 'Unknown error', error: err });
+    }
+
+    return responseUtil.error(res, 'Error interno del servidor', 500);
+};
+```
+
+The classification logic works as follows:
+
+1. **`AppError` 4xx** — logs a `warn` with `code`, `message`, and `details`; sends the real message to the client.
+2. **`AppError` 5xx** — logs an `error` with the stack; replaces the message with the generic fallback before sending.
+3. **`AppError` 400 + `details`** — delegates to `responseUtil.validationError` for a structured validation response.
+4. **Native `Error`** — logs `name`, `message`, and stack; returns a 500 generic response.
+5. **Unknown value** — logs the raw value; returns a 500 generic response.
+
+## `responseUtil` Helpers
+
+All HTTP responses are produced through `responseUtil` to guarantee a consistent shape. The available helpers are:
+
+<CodeGroup>
+```typescript success / created
+// 200 OK
+responseUtil.success<T>(res: Response, data: T, message = 'Operación exitosa')
+
+// 201 Created
+responseUtil.created<T>(res: Response, data: T, message = 'Recurso creado')
+```
+
+```typescript error helpers
+// Generic error — uses statusCode to pick the right code string
+responseUtil.error(res: Response, message = 'Error interno del servidor', statusCode = 500)
+
+// 400 Bad Request
+responseUtil.badRequest(res: Response, message = 'Solicitud inválida')
+
+// 404 Not Found
+responseUtil.notFound(res: Response, message = 'Recurso no encontrado')
+
+// 400 Validation failure — accepts structured field errors
+responseUtil.validationError<T>(res: Response, errors: T)
+```
+
+```typescript file download
+// Binary file — sets Content-Type and Content-Disposition headers
+responseUtil.file(
+    res: Response,
+    buffer: Buffer,
+    contentType: string,
+    filename: string,
+    download = true,
+)
+```
+</CodeGroup>
+
+## Standard Error Response Shape
+
+All error responses follow this JSON envelope:
+
+```json
+{
+  "status": "error",
+  "message": "Human-readable error message",
+  "code": "ERROR_CODE"
+}
+```
+
+When `responseUtil.validationError` is used (HTTP 400 with structured details), the body gains an `errors` array:
+
+```json
+{
+  "status": "error",
+  "code": "VALIDATION_ERROR",
+  "message": "Los datos enviados son inválidos",
+  "errors": [
+    { "campo": "idMateria", "error": "La materia es requerida" }
+  ]
+}
+```
+
+The `responseUtil.error` helper sets `code` to `"INTERNAL_SERVER_ERROR"` for status `500`, or `"ERROR"` for any other status code.

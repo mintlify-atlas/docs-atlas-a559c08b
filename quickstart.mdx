@@ -1,47 +1,163 @@
 ---
-title: "Quickstart"
-description: "Begin with a guide on the fastest path to a successful outcome"
+title: "Get Started with Judicial Backend in 5 Steps"
+sidebarTitle: "Quickstart"
+description: "Learn how to clone, configure, and run Judicial Backend locally, then make your first authenticated API call in under 10 minutes."
 ---
 
-Describe how someone begins using your product. What is the first thing they need to do? Are there any prerequisites?
-
-A quickstart should take someone from zero to using your product. They'll get a quick win and a sense of what they can accomplish.
-
-## Prerequisites
-
-Before you begin, you must have:
-
-- Requirement one (for example, Node.js 18+, a free account, an API key)
-- Requirement two (for example, a compatible device, a compatible browser, a compatible operating system)
-
-## Get started
+This guide walks you through setting up a local development instance of Judicial Backend from scratch. By the end you will have the Express server running, connected to a SQL Server database, and you will have exchanged credentials for a JWT access token that you can use against any protected endpoint.
 
 <Steps>
-  <Step title="Install">
-    Describe how to install your product or sign up.
+
+  <Step title="Install prerequisites">
+
+    Before you clone the repository, make sure the following are available in your environment:
+
+    | Dependency | Minimum version | Check |
+    |---|---|---|
+    | Node.js | 18.x | `node --version` |
+    | npm | 9.x (bundled with Node 18) | `npm --version` |
+    | SQL Server | 2017+ (or Azure SQL) | connection string must be reachable |
+
+    The SQL Server instance must already exist and have the target database created. Judicial Backend uses TypeORM in **non-synchronize** mode — it will not create or alter tables at startup. Apply your schema migrations before starting the server.
+
+    <Tip>
+      For local development on macOS or Linux you can run SQL Server in Docker:
+      ```bash
+      docker run -e "ACCEPT_EULA=Y" -e "SA_PASSWORD=YourStrong!Passw0rd" \
+        -p 1433:1433 --name sqlserver \
+        mcr.microsoft.com/mssql/server:2022-latest
+      ```
+    </Tip>
+
+  </Step>
+
+  <Step title="Clone the repository and install dependencies">
 
     ```bash
-    npm install your-package
+    # Clone the repository
+    git clone <url-del-repo> judicial-backend
+    cd judicial-backend
+
+    # Install all dependencies (production + dev)
+    npm install
     ```
+
+    After installation the key runtime packages will be present: Express 5, TypeORM, mssql, pdfmake, ExcelJS, Pino, and the JWT/JWKS libraries. Dev tooling includes nodemon, ts-node, Jest, ESLint, and Prettier.
+
   </Step>
-  <Step title="Configure">
-    Describe any setup or configuration needed before first use.
+
+  <Step title="Configure environment variables">
+
+    Copy the example environment file and open it in your editor:
 
     ```bash
-    your-cli init
+    cp .env.example .env
     ```
+
+    At minimum you must supply values for the seven variables marked as required — the application calls `process.exit(1)` at boot if any of them is empty:
+
+    ```env
+    # Required: database connection
+    DB_HOST=localhost
+    DB_USER=sa
+    DB_PASSWORD=YourStrong!Passw0rd
+    DB_NAME=judicial_db
+
+    # Required: external authentication (BFF)
+    EXTERNAL_AUTH_URL=https://auth.yourdomain.internal
+    JWT_ISSUER=https://auth.yourdomain.internal
+    JWT_AUDIENCE=judicial-backend
+
+    # Recommended: system identifier sent to the auth service
+    ID_SISTEMA=1
+    ```
+
+    The remaining variables have safe defaults (`PORT=4000`, `DB_PORT=1433`, `NODE_ENV=development`, etc.) — you only need to override them when deploying to staging or production. See the [Configuration reference](/configuration) for every available variable.
+
+    <Note>
+      `EXTERNAL_AUTH_URL` must point to a running instance of the identity provider that exposes `POST /api/Auth/Login`, `POST /api/Auth/RefreshToken`, and `GET /api/AuthJWT/GetJwks`. Without it the `protect` middleware cannot fetch the JWKS public keys needed to verify incoming JWTs.
+    </Note>
+
   </Step>
-  <Step title="Run it">
-    Show the first thing a user does to see it working.
+
+  <Step title="Start the development server">
 
     ```bash
-    your-cli start
+    npm run dev
     ```
+
+    nodemon watches `src/` for TypeScript changes and restarts automatically. On a successful start you will see Pino log output similar to:
+
+    ```
+    {"level":30,"msg":"Corriendo en http://localhost:4000"}
+    ```
+
+    Two URLs are immediately available:
+
+    | URL | Description |
+    |---|---|
+    | `http://localhost:4000/api` | REST API root — all module routes live under `/api` |
+    | `http://localhost:4000/api-docs` | Interactive Swagger UI with all documented endpoints |
+    | `http://localhost:4000/api-docs.json` | Raw OpenAPI 3.0 JSON spec |
+
+    <Tip>
+      To run the compiled production build instead, execute `npm run build` followed by `npm start`. The compiled output lands in `dist/`.
+    </Tip>
+
   </Step>
+
+  <Step title="Make your first authenticated API call">
+
+    All protected routes require a valid Bearer JWT in the `Authorization` header. Start by obtaining a token from the login endpoint.
+
+    **Step 5a — Log in and receive an access token:**
+
+    ```bash
+    curl -X POST http://localhost:4000/api/auth/login \
+      -H 'Content-Type: application/json' \
+      -d '{"usuario": "your-user", "contrasenia": "your-password"}'
+    ```
+
+    A successful response returns a JSON body with an `accessToken` field and sets a `Secure; HttpOnly` refresh-token cookie:
+
+    ```json
+    {
+      "status": "success",
+      "data": {
+        "accessToken": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9..."
+      }
+    }
+    ```
+
+    **Step 5b — Call a protected route using the access token:**
+
+    Copy the `accessToken` value and pass it as a Bearer token. The following request fetches the appeal catalogues for the criminal (`penal`) matter type:
+
+    ```bash
+    curl http://localhost:4000/api/apelaciones/catalogos?materia=penal \
+      -H 'Authorization: Bearer <access_token>'
+    ```
+
+    You should receive a `200 OK` response with catalogue data (courts, rooms, magistrates, etc.) populated from your SQL Server database.
+
+    <Note>
+      All routes under `/api/apelaciones`, `/api/busquedas`, and `/api/estadisticas` require a valid Bearer JWT. Only the `/api/auth/*` endpoints (login, refresh, logout) are publicly accessible without a token.
+    </Note>
+
+  </Step>
+
 </Steps>
 
-<Tip>
-  Give people a way to get help. This could be a link to a support page, a chat with a customer support agent, or a forum for your product.
+## Available npm scripts
 
-  Example: Need help? Reach out to us at [support@yourcompany.com](mailto:support@yourcompany.com).
-</Tip>
+| Script | Description |
+|---|---|
+| `npm run dev` | Start dev server with nodemon (ts-node, hot reload) |
+| `npm run build` | Compile TypeScript to `dist/` |
+| `npm start` | Run compiled output from `dist/server.js` |
+| `npm test` | Run Jest test suite |
+| `npm run test:coverage` | Run tests with coverage report |
+| `npm run lint` | Run ESLint on `src/**/*.ts` |
+| `npm run lint:fix` | Auto-fix ESLint violations |
+| `npm run format:fix` | Auto-format with Prettier |
+| `npm run fix:all` | Run Prettier then ESLint fix in sequence |

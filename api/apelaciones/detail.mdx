@@ -1,0 +1,214 @@
+---
+title: "GET /api/apelaciones/detalle — Full Appeal Detail by Folio"
+sidebarTitle: "GET /detalle"
+description: "GET /api/apelaciones/detalle returns the complete record of a judicial appeal including parties, offenses, annexes, and all catalog references, looked up by folio."
+---
+
+Once an appeal has been registered, this endpoint retrieves its complete record by folio number. The response is a fully hydrated object that includes every scalar field on the appeal, all associated catalog lookups (materia, sala, juzgado, magistrado, etc.), and the nested `relaciones` array which carries the parties and offenses for each case relation. Use the `folioOficialia` value returned by `POST /api/apelaciones` to construct the query string.
+
+---
+
+## GET /api/apelaciones/detalle
+
+### Authentication
+
+<Warning>
+  A valid Bearer JWT is required. Requests without an `Authorization: Bearer <token>` header return **401 Unauthorized**.
+</Warning>
+
+### Query Parameters
+
+<ParamField query="folioOficialia" type="string" required>
+  The official folio number of the appeal to retrieve (e.g. `"2024-PCF-001"`). This is the value returned as `data.folioOficialia` when the appeal was created. Omitting this parameter returns a 400 error.
+</ParamField>
+
+### Response — 200 OK
+
+The response `data` object maps directly to the `ApelacionDetailDTO` interface. All catalog reference fields follow the `CatalogoBase` shape: `{ id: number, descripcion: string }`. Fields that are not applicable to the appeal's matter type (e.g. `catJuzgado` for an indígena appeal) will be `null`.
+
+<ResponseField name="status" type="string">
+  `"success"`
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  The full appeal record.
+
+  <Expandable title="Top-level appeal fields">
+    <ResponseField name="data.id" type="integer">
+      Internal database ID of the appeal record.
+    </ResponseField>
+    <ResponseField name="data.folioOficialia" type="string | null">
+      The official folio assigned at creation (e.g. `"2024-PCF-001"`).
+    </ResponseField>
+    <ResponseField name="data.folioApelacion" type="string | null">
+      The toca (appeal docket) folio, assigned after the appeal is formally opened. May be `null` if not yet assigned.
+    </ResponseField>
+    <ResponseField name="data.folioOficio" type="string | null">
+      Office correspondence folio. Present only for penal appeals where it was provided.
+    </ResponseField>
+    <ResponseField name="data.expedienteCausa" type="string | null">
+      Originating case file number from the court of first instance. Penal only.
+    </ResponseField>
+    <ResponseField name="data.expedienteAcumulado" type="string | null">
+      Accumulated case file identifier. Penal only, max 10 characters.
+    </ResponseField>
+    <ResponseField name="data.fojas" type="integer | null">
+      Number of pages submitted with the appeal brief. Penal only.
+    </ResponseField>
+    <ResponseField name="data.esReposicion" type="boolean | null">
+      Whether the appeal is a repositioning (`true`) or a first-time appeal (`false`).
+    </ResponseField>
+    <ResponseField name="data.fechaAuto" type="string | null">
+      ISO 8601 date of the originating court order. Penal only.
+    </ResponseField>
+    <ResponseField name="data.observaciones" type="string | null">
+      Free-text observations entered at registration. Penal only.
+    </ResponseField>
+    <ResponseField name="data.asunto" type="string | null">
+      Subject matter description. Indígena only.
+    </ResponseField>
+    <ResponseField name="data.lugarHechos" type="string | null">
+      Location where the events took place. Indígena only.
+    </ResponseField>
+  </Expandable>
+
+  <Expandable title="Catalog reference fields (CatalogoBase | null)">
+    <ResponseField name="data.catMateria" type="CatalogoBase | null">
+      The matter type of this appeal (e.g. `{ id: 5, descripcion: "Penal" }`).
+    </ResponseField>
+    <ResponseField name="data.catApelacion" type="CatalogoBase | null">
+      Top-level appeal catalog entry (e.g. "Apelación de sentencia"). Penal only.
+    </ResponseField>
+    <ResponseField name="data.tipoApelacion" type="CatalogoBase | null">
+      Appeal sub-type. Penal only.
+    </ResponseField>
+    <ResponseField name="data.tipoEscrito" type="CatalogoBase | null">
+      Type of written brief filed. Penal only.
+    </ResponseField>
+    <ResponseField name="data.catJuzgado" type="CatalogoBase | null">
+      Originating court. Penal only.
+    </ResponseField>
+    <ResponseField name="data.catMunicipio" type="CatalogoBase | null">
+      Municipality. Indígena only.
+    </ResponseField>
+    <ResponseField name="data.catLocalidad" type="CatalogoBase | null">
+      Locality within the municipality. Indígena only.
+    </ResponseField>
+    <ResponseField name="data.catEtnia" type="CatalogoBase | null">
+      Ethnic group. Indígena only.
+    </ResponseField>
+    <ResponseField name="data.catMagistrado" type="CatalogoBase | null">
+      Assigned magistrate.
+    </ResponseField>
+  </Expandable>
+
+  <Expandable title="relaciones — case relations array">
+    <ResponseField name="data.relaciones" type="RelacionDetailDTO[]">
+      Array of case relations. Each relation pairs an offended party with a defendant and lists the associated offenses.
+
+      <ResponseField name="data.relaciones[].id" type="integer">
+        Internal ID of the relation record.
+      </ResponseField>
+      <ResponseField name="data.relaciones[].ofendido" type="ParteBase">
+        The offended party.
+
+        <Expandable title="ParteBase fields">
+          <ResponseField name="id" type="integer">Internal party ID.</ResponseField>
+          <ResponseField name="nombre" type="string | null">Full name.</ResponseField>
+          <ResponseField name="direccion" type="string | null">Address, if provided.</ResponseField>
+          <ResponseField name="menorEdad" type="boolean">Whether the party is a minor.</ResponseField>
+          <ResponseField name="sexo" type="CatalogoBase | null">Gender catalog entry.</ResponseField>
+          <ResponseField name="tipoParte" type="CatalogoBase | null">Party type catalog entry.</ResponseField>
+        </Expandable>
+      </ResponseField>
+      <ResponseField name="data.relaciones[].procesado" type="ParteBase">
+        The defendant. Same shape as `ofendido`.
+      </ResponseField>
+      <ResponseField name="data.relaciones[].delitosRelacion" type="array">
+        Offenses linked to this relation.
+
+        <Expandable title="DelitosRelacion item fields">
+          <ResponseField name="id" type="integer">Internal offense-relation record ID.</ResponseField>
+          <ResponseField name="delito" type="CatalogoBase | null">Offense catalog entry (`{ id, descripcion }`).</ResponseField>
+        </Expandable>
+      </ResponseField>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Error Responses
+
+| HTTP Status | Reason | Description |
+|---|---|---|
+| `400 Bad Request` | `folioOficialia` not provided | The query string is missing the `folioOficialia` parameter. |
+| `401 Unauthorized` | Missing or invalid JWT | Authentication failed. |
+| `404 Not Found` | Appeal not found | No appeal with the given folio exists in the database. |
+
+### Example Request
+
+```bash
+curl 'http://localhost:4000/api/apelaciones/detalle?folioOficialia=2024-PCF-001' \
+  -H 'Authorization: Bearer <token>'
+```
+
+### Example Response
+
+```json
+{
+  "status": "success",
+  "data": {
+    "id": 87,
+    "folioOficialia": "2024-PCF-001",
+    "folioApelacion": "TOCA-2024-012",
+    "folioOficio": "OF-2024-001",
+    "expedienteCausa": "CAUSA-001",
+    "expedienteAcumulado": null,
+    "fojas": 15,
+    "esReposicion": false,
+    "fechaAuto": "2024-03-10T00:00:00.000Z",
+    "observaciones": null,
+    "asunto": null,
+    "lugarHechos": null,
+    "catMateria": { "id": 5, "descripcion": "Penal" },
+    "catApelacion": { "id": 1, "descripcion": "Apelación de sentencia" },
+    "tipoApelacion": { "id": 1, "descripcion": "Apelación principal" },
+    "tipoEscrito": { "id": 1, "descripcion": "Escrito de apelación" },
+    "catJuzgado": { "id": 2, "descripcion": "Juzgado Segundo Penal" },
+    "catMunicipio": null,
+    "catLocalidad": null,
+    "catEtnia": null,
+    "catMagistrado": { "id": 1, "descripcion": "Lic. Martínez Ruiz" },
+    "relaciones": [
+      {
+        "id": 201,
+        "ofendido": {
+          "id": 301,
+          "nombre": "María López",
+          "direccion": null,
+          "menorEdad": false,
+          "sexo": { "id": 2, "descripcion": "Femenino" },
+          "tipoParte": { "id": 1, "descripcion": "Ofendido" }
+        },
+        "procesado": {
+          "id": 302,
+          "nombre": "Juan Pérez",
+          "direccion": "Calle Reforma 123",
+          "menorEdad": false,
+          "sexo": { "id": 1, "descripcion": "Masculino" },
+          "tipoParte": { "id": 2, "descripcion": "Procesado" }
+        },
+        "delitosRelacion": [
+          {
+            "id": 401,
+            "delito": { "id": 4, "descripcion": "Robo con violencia" }
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+<Tip>
+  The `folioApelacion` (toca docket number) differs from `folioOficialia`. `folioOficialia` is generated immediately on registration; `folioApelacion` is assigned later during the formal docket-opening step and may be `null` for newly created appeals.
+</Tip>

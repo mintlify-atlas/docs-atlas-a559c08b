@@ -1,0 +1,209 @@
+---
+title: "GET /api/estadisticas/agrupado — Grouped Statistical Report"
+sidebarTitle: "GET /agrupado"
+description: "GET /api/estadisticas/agrupado returns appeals statistics grouped by Sala and appeal type, suitable for dashboards and chart generation."
+---
+
+The **grouped statistical report** endpoint aggregates appeal statistics by sala and appeal type, returning a structured hierarchy rather than a paginated flat list. This endpoint is designed for dashboard widgets, chart generation, and summary tables where totals per sala or per appeal category are more valuable than individual row-level records. Because the response is already aggregated, it does not support pagination — the full grouped structure is always returned.
+
+<Note>
+  At least one filter parameter must be provided. Requests without any of `idSala`, `idNomenclatura`, `idApelacion`, `fechaInicio`, or `fechaFin` will receive a `400 Bad Request` response.
+</Note>
+
+## Endpoint
+
+```
+GET /api/estadisticas/agrupado
+```
+
+**Authentication:** `Authorization: Bearer <token>`
+
+---
+
+## Query parameters
+
+<ParamField query="idSala" type="integer">
+  Filter results to a specific sala (court division). Accepts the numeric ID of the sala.
+</ParamField>
+
+<ParamField query="idNomenclatura" type="integer">
+  Filter results to a specific nomenclatura classification. Accepts the numeric ID of the nomenclatura.
+</ParamField>
+
+<ParamField query="idApelacion" type="integer">
+  Filter results to a specific appeal type. Accepts the numeric ID of the appeal type.
+</ParamField>
+
+<ParamField query="fechaInicio" type="string (date)">
+  Start of the date range filter applied to appeal reception timestamps. ISO 8601 format: `YYYY-MM-DD`.
+</ParamField>
+
+<ParamField query="fechaFin" type="string (date)">
+  End of the date range filter applied to appeal reception timestamps. ISO 8601 format: `YYYY-MM-DD`.
+</ParamField>
+
+<Tip>
+  This endpoint does **not** accept `page` or `limit` parameters. Pagination is not applicable because the response is a pre-aggregated grouped structure, not a list of individual records.
+</Tip>
+
+---
+
+## Response `200`
+
+<ResponseField name="status" type="string" required>
+  `"success"`
+</ResponseField>
+
+<ResponseField name="message" type="string" required>
+  Human-readable result description, e.g. `"Reporte agrupado obtenido exitosamente"`.
+</ResponseField>
+
+<ResponseField name="data" type="object" required>
+  Container for the grouped statistical output.
+
+  <Expandable title="data fields">
+    <ResponseField name="grupos" type="GrupoEstadistica[]" required>
+      Array of grouping objects, one per distinct sala (or grouping key) found in the filtered result set. See [GrupoEstadistica fields](#grupoestadistica-fields) below.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### GrupoEstadistica fields
+
+<ResponseField name="agrupacion" type="string" required>
+  The grouping label — typically the sala name (e.g. `"Sala Penal 1"`).
+</ResponseField>
+
+<ResponseField name="total" type="integer" required>
+  Total number of appeal records within this group.
+</ResponseField>
+
+<ResponseField name="registros" type="EstadisticaDto[]" required>
+  The individual statistical records belonging to this group. Each entry has the same structure as the records returned by `GET /api/estadisticas/plano`.
+
+  <Expandable title="EstadisticaDto fields">
+    <ResponseField name="idApelacion" type="integer" required>
+      Numeric ID of the appeal type.
+    </ResponseField>
+    <ResponseField name="sala" type="string" required>
+      Name of the sala.
+    </ResponseField>
+    <ResponseField name="tramite" type="string" required>
+      Internal processing code.
+    </ResponseField>
+    <ResponseField name="folioOficialia" type="string" required>
+      Officialia folio identifier.
+    </ResponseField>
+    <ResponseField name="nomenclatura" type="string" required>
+      Nomenclature classification label.
+    </ResponseField>
+    <ResponseField name="folioToca" type="string" required>
+      Toca / appeal folio number.
+    </ResponseField>
+    <ResponseField name="apelacion" type="string" required>
+      Appeal type name.
+    </ResponseField>
+    <ResponseField name="tipoApelacion" type="string | null">
+      Appeal sub-type. May be `null`.
+    </ResponseField>
+    <ResponseField name="tipoEscrito" type="string" required>
+      Type of the written submission filed.
+    </ResponseField>
+    <ResponseField name="fechaHoraRecepcion" type="string (date-time)" required>
+      ISO 8601 timestamp of appeal reception.
+    </ResponseField>
+    <ResponseField name="fechaHoraIngresoJuzgado" type="string (date-time) | null">
+      ISO 8601 timestamp of juzgado entry. May be `null`.
+    </ResponseField>
+    <ResponseField name="juzgadoOrigen" type="string" required>
+      Originating trial court name.
+    </ResponseField>
+    <ResponseField name="mesRecep" type="string" required>
+      Month name of reception (e.g. `"Marzo"`).
+    </ResponseField>
+    <ResponseField name="añoRecep" type="integer" required>
+      Year of reception (e.g. `2024`).
+    </ResponseField>
+    <ResponseField name="mesIngreso" type="string | null">
+      Month name of juzgado entry. `null` if not recorded.
+    </ResponseField>
+    <ResponseField name="añoIngreso" type="integer | null">
+      Year of juzgado entry. `null` if not recorded.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example response body
+
+```json
+{
+  "status": "success",
+  "message": "Reporte agrupado obtenido exitosamente",
+  "data": {
+    "grupos": [
+      {
+        "agrupacion": "Sala Penal 1",
+        "total": 42,
+        "registros": [
+          {
+            "idApelacion": 3,
+            "sala": "Sala Penal 1",
+            "tramite": "TRAM-001",
+            "folioOficialia": "FOL-001",
+            "nomenclatura": "NOM-001",
+            "folioToca": "TOCA-001",
+            "apelacion": "Apelación Penal",
+            "tipoApelacion": null,
+            "tipoEscrito": "Escrito de apelación",
+            "fechaHoraRecepcion": "2024-03-15T10:30:00.000Z",
+            "fechaHoraIngresoJuzgado": "2024-03-16T08:00:00.000Z",
+            "juzgadoOrigen": "Juzgado Penal 1",
+            "mesRecep": "Marzo",
+            "añoRecep": 2024,
+            "mesIngreso": "Marzo",
+            "añoIngreso": 2024
+          }
+        ]
+      },
+      {
+        "agrupacion": "Sala Penal 2",
+        "total": 17,
+        "registros": []
+      }
+    ]
+  }
+}
+```
+
+---
+
+## Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `400 Bad Request` | No valid filter parameters were provided. |
+| `401 Unauthorized` | Missing or invalid `Authorization` bearer token. |
+
+---
+
+## Example
+
+### Retrieve grouped statistics for a full year
+
+```bash
+curl -G http://localhost:4000/api/estadisticas/agrupado \
+  -H 'Authorization: Bearer <token>' \
+  --data-urlencode 'fechaInicio=2024-01-01' \
+  --data-urlencode 'fechaFin=2024-12-31'
+```
+
+### Filter grouped report by sala and nomenclatura
+
+```bash
+curl -G http://localhost:4000/api/estadisticas/agrupado \
+  -H 'Authorization: Bearer <token>' \
+  --data-urlencode 'idSala=2' \
+  --data-urlencode 'idNomenclatura=1' \
+  --data-urlencode 'fechaInicio=2024-01-01' \
+  --data-urlencode 'fechaFin=2024-06-30'
+```

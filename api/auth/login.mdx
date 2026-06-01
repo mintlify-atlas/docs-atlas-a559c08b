@@ -1,0 +1,130 @@
+---
+title: "POST /api/auth/login — Authenticate and Obtain JWT"
+sidebarTitle: "POST /login"
+description: "POST /api/auth/login authenticates a user against the external auth service and returns an access_token JWT. Sets an httpOnly refreshToken cookie."
+---
+
+The login endpoint authenticates a user by forwarding credentials to the configured external auth service (`EXTERNAL_AUTH_URL`). On success, the backend issues a signed JWT `access_token` to the caller and stores a `refreshToken` in an `HttpOnly` cookie scoped to `/api/auth`. The cookie is never accessible to JavaScript and is used exclusively by the [`/refresh`](/api/auth/refresh) and [`/logout`](/api/auth/logout) endpoints.
+
+## Endpoint
+
+**`POST /api/auth/login`**
+
+| Property | Value |
+|---|---|
+| Auth required | No — public endpoint |
+| Rate limited | Yes — 20 requests per 15 minutes (auth limiter) |
+| Content-Type | `application/json` |
+
+---
+
+## Request Body
+
+<ParamField body="usuario" type="string" required>
+  The username of the account to authenticate. Must be a non-empty string.
+</ParamField>
+
+<ParamField body="contrasenia" type="string" required>
+  The password for the account. Must be a non-empty string. Transmitted over HTTPS only.
+</ParamField>
+
+<Warning>
+  Both `usuario` and `contrasenia` are validated server-side with class-validator. Requests that omit either field or supply non-string values are rejected immediately with a `400 VALIDATION_ERROR` before the external auth service is ever contacted.
+</Warning>
+
+---
+
+## Response — 200 OK
+
+A successful authentication returns a JSON body with the `access_token` and sets a `refreshToken` cookie. Use the `access_token` as a `Bearer` token in the `Authorization` header for all protected routes.
+
+<ResponseField name="status" type="string">
+  Always `"success"` on a 200 response.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Human-readable confirmation, e.g. `"Inicio de sesión exitoso"`.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="data fields">
+    <ResponseField name="access_token" type="string">
+      A signed JWT Bearer token. Include this value in the `Authorization: Bearer <token>` header when calling protected API routes. Inspect the `exp` claim to determine when the token expires.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Set-Cookie header
+
+Along with the JSON body, the server sets the following cookie:
+
+```
+Set-Cookie: refreshToken=<value>; HttpOnly; Path=/api/auth; SameSite=<policy>; Max-Age=86400
+```
+
+| Attribute | Value |
+|---|---|
+| Name | `refreshToken` |
+| HttpOnly | `true` — inaccessible to JavaScript |
+| Path | `/api/auth` — sent only to auth endpoints |
+| Max-Age | 86 400 seconds (24 hours) |
+| Secure | Enabled in production (`COOKIE_SECURE=true`) |
+
+<Note>
+  Store the cookie with your HTTP client (e.g. `-c cookies.txt` in curl, a cookie jar in your SDK). It is required to call `/refresh` and `/logout`.
+</Note>
+
+---
+
+## Error Responses
+
+| Status | Code | Description |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` | Missing or invalid fields — `usuario` or `contrasenia` failed class-validator checks |
+| 401 | `UNAUTHORIZED` | Invalid credentials — the external auth service rejected the supplied username/password |
+| 503 | `SERVICE_UNAVAILABLE` | External auth service is unreachable or returned an unexpected error |
+
+---
+
+## Example
+
+### Request
+
+```bash
+curl -X POST http://localhost:4000/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -c cookies.txt \
+  -d '{"usuario": "jdoe", "contrasenia": "secret"}'
+```
+
+### Success response
+
+```json
+{
+  "status": "success",
+  "message": "Inicio de sesión exitoso",
+  "data": {
+    "access_token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9..."
+  }
+}
+```
+
+### Validation error response (400)
+
+```json
+{
+  "status": "error",
+  "code": "VALIDATION_ERROR",
+  "message": "El usuario es requerido"
+}
+```
+
+### Invalid credentials response (401)
+
+```json
+{
+  "status": "error",
+  "code": "UNAUTHORIZED",
+  "message": "Credenciales inválidas"
+}
+```

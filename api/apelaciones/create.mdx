@@ -1,0 +1,284 @@
+---
+title: "POST /api/apelaciones — Register a New Judicial Appeal"
+sidebarTitle: "POST /apelaciones"
+description: "POST /api/apelaciones registers a new appeal (penal or indigenous) with related parties, offenses, and generates a folio number via stored procedure."
+---
+
+This endpoint registers a new second-instance appeal in the system. A single request captures the appeal metadata, the court of origin (penal) or community details (indígena), and at least one _relación_ — a pairing of an offended party and a defendant, each linked to one or more offenses. On success the server returns a system-generated folio number and the assigned sala.
+
+The request body is a **discriminated union** on `idMateria`:
+
+- `idMateria: 5` → **Penal** appeal — requires court-of-origin fields (`idApelacion`, `idTipoApelacion`, `idJuzgado`, `expedienteCausa`, `fechaAuto`, `idTipoEscrito`).
+- `idMateria: 6` → **Indígena** appeal — requires community fields (`idMunicipio`, `idLocalidad`, `idEtnia`, `lugarHechos`).
+
+<Note>
+  Folio generation is handled server-side by the `PA_INS_PCF_FolioTramite` stored procedure. The generated folio is returned in the response as `folioOficialia` and can be used immediately to look up the appeal via `GET /api/apelaciones/detalle`.
+</Note>
+
+---
+
+## POST /api/apelaciones
+
+### Authentication
+
+<Warning>
+  This endpoint requires a valid JWT. Include `Authorization: Bearer <token>` in every request. Requests without a valid token return **401 Unauthorized**.
+</Warning>
+
+### Request Body
+
+All fields marked **required** must be present. Conditionally required fields are only validated when `idMateria` matches the indicated value.
+
+#### Common fields (both materias)
+
+<ParamField body="idMateria" type="integer" required>
+  Discriminator for the appeal type. Use `5` for penal and `6` for indígena. All other integers are rejected with a validation error.
+</ParamField>
+
+<ParamField body="idMagistrado" type="integer">
+  ID of the magistrate to assign to this appeal. Optional — the sala assignment procedure may set one automatically.
+</ParamField>
+
+<ParamField body="esReposicion" type="boolean">
+  Set to `true` if this appeal is a repositioning (`reposición`) rather than a first-time appeal. Defaults to `false` when omitted.
+</ParamField>
+
+<ParamField body="relaciones" type="RelacionPayload[]" required>
+  Array of case relations. **At least one relation is required.** Each relation links an offended party to a defendant and one or more offenses.
+
+  <Expandable title="RelacionPayload fields">
+    <ParamField body="relaciones[].ofendido" type="PartePayload" required>
+      The offended party.
+
+      <Expandable title="PartePayload fields">
+        <ParamField body="nombre" type="string" required>
+          Full name of the party.
+        </ParamField>
+        <ParamField body="direccion" type="string">
+          Address of the party. Optional.
+        </ParamField>
+        <ParamField body="menorEdad" type="boolean" required>
+          `true` if the party is a minor.
+        </ParamField>
+        <ParamField body="idTipoParte" type="integer" required>
+          ID from the `tiposPartes` catalog.
+        </ParamField>
+        <ParamField body="idSexo" type="integer" required>
+          ID from the `sexos` catalog.
+        </ParamField>
+      </Expandable>
+    </ParamField>
+
+    <ParamField body="relaciones[].procesado" type="PartePayload" required>
+      The defendant. Same shape as `ofendido` above.
+    </ParamField>
+
+    <ParamField body="relaciones[].delitoRelaciones" type="DelitoRelacionPayload[]" required>
+      Array of offenses linked to this relation. **At least one offense is required.**
+
+      <Expandable title="DelitoRelacionPayload fields">
+        <ParamField body="idDelito" type="integer" required>
+          ID from the `delitos` catalog.
+        </ParamField>
+      </Expandable>
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+#### Penal-only fields (`idMateria: 5`)
+
+<ParamField body="idApelacion" type="integer" required>
+  ID of the top-level appeal catalog entry (from `data.apelaciones`).
+</ParamField>
+
+<ParamField body="idTipoApelacion" type="integer" required>
+  ID of the appeal sub-type (from `GET /:idApelacion/tipos-apelacion`).
+</ParamField>
+
+<ParamField body="fechaAuto" type="string" required>
+  Date of the originating court order in `YYYY-MM-DD` format (e.g. `"2024-01-15"`).
+</ParamField>
+
+<ParamField body="expedienteCausa" type="string" required>
+  Case file number from the court of origin (e.g. `"CAUSA-001"`).
+</ParamField>
+
+<ParamField body="idTipoEscrito" type="integer" required>
+  ID from the `tiposEscritos` catalog — the type of written brief being filed.
+</ParamField>
+
+<ParamField body="idJuzgado" type="integer" required>
+  ID of the originating court (from `data.juzgados`).
+</ParamField>
+
+<ParamField body="folioOficio" type="string">
+  Office folio reference string. Optional.
+</ParamField>
+
+<ParamField body="expedienteAcumulado" type="string">
+  Accumulated case file identifier. Optional. Maximum 10 characters.
+</ParamField>
+
+<ParamField body="fojas" type="integer">
+  Number of pages in the submitted brief. Optional.
+</ParamField>
+
+<ParamField body="observaciones" type="string">
+  Free-text observations about the appeal. Optional.
+</ParamField>
+
+#### Indígena-only fields (`idMateria: 6`)
+
+<ParamField body="idMunicipio" type="integer" required>
+  ID from the `municipios` catalog.
+</ParamField>
+
+<ParamField body="idLocalidad" type="integer" required>
+  ID from the `localidades` catalog (obtained via `GET /:idMunicipio/localidades`).
+</ParamField>
+
+<ParamField body="idEtnia" type="integer" required>
+  ID from the `etnias` catalog.
+</ParamField>
+
+<ParamField body="otroEtnia" type="string">
+  Free-text ethnic group description. **Required when `idEtnia === 17`** ("Otro").
+</ParamField>
+
+<ParamField body="lugarHechos" type="string" required>
+  Description of the location where the events occurred (e.g. `"Comunidad San Juan Copala"`).
+</ParamField>
+
+<ParamField body="asunto" type="string">
+  Brief description of the matter under appeal. Optional.
+</ParamField>
+
+---
+
+### Response — 201 Created
+
+<ResponseField name="status" type="string">
+  `"success"`
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  `"Apelación registrada correctamente"`
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <ResponseField name="data.id" type="integer">
+    Internal database ID assigned to the newly created appeal record.
+  </ResponseField>
+  <ResponseField name="data.folioOficialia" type="string">
+    The system-generated folio number (e.g. `"2024-PCF-042"`). Use this value to retrieve the full appeal detail via `GET /api/apelaciones/detalle?folioOficialia=<folio>`.
+  </ResponseField>
+  <ResponseField name="data.sala" type="string">
+    The description of the assigned sala (courtroom), determined by the `PA_SEL_AsignacionTocaSala` stored procedure.
+  </ResponseField>
+</ResponseField>
+
+### Error Responses
+
+| HTTP Status | Reason | Description |
+|---|---|---|
+| `400 Bad Request` | Validation failure | One or more required fields are missing or have the wrong type. The response body includes a `errors` object mapping field names to messages. |
+| `400 Bad Request` | No sala available | The sala-assignment stored procedure returned `IdSala <= 0`, meaning no courtroom could be assigned for the given parameters. |
+| `401 Unauthorized` | Missing or invalid JWT | Authentication failed. |
+
+---
+
+### Example Request — Penal Appeal
+
+```bash
+curl -X POST 'http://localhost:4000/api/apelaciones' \
+  -H 'Authorization: Bearer <token>' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "idMateria": 5,
+    "idMagistrado": 1,
+    "esReposicion": false,
+    "idApelacion": 1,
+    "idTipoApelacion": 1,
+    "fechaAuto": "2024-03-10",
+    "expedienteCausa": "CAUSA-001",
+    "idTipoEscrito": 1,
+    "idJuzgado": 2,
+    "folioOficio": "OF-2024-001",
+    "fojas": 15,
+    "relaciones": [
+      {
+        "ofendido": {
+          "nombre": "María López",
+          "menorEdad": false,
+          "idTipoParte": 1,
+          "idSexo": 2
+        },
+        "procesado": {
+          "nombre": "Juan Pérez",
+          "direccion": "Calle Reforma 123",
+          "menorEdad": false,
+          "idTipoParte": 2,
+          "idSexo": 1
+        },
+        "delitoRelaciones": [
+          { "idDelito": 4 }
+        ]
+      }
+    ]
+  }'
+```
+
+### Example Response
+
+```json
+{
+  "status": "success",
+  "message": "Apelación registrada correctamente",
+  "data": {
+    "id": 87,
+    "folioOficialia": "2024-PCF-042",
+    "sala": "Primera Sala Penal"
+  }
+}
+```
+
+### Example Request — Indígena Appeal
+
+```bash
+curl -X POST 'http://localhost:4000/api/apelaciones' \
+  -H 'Authorization: Bearer <token>' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "idMateria": 6,
+    "idMagistrado": 2,
+    "esReposicion": false,
+    "idMunicipio": 3,
+    "idLocalidad": 10,
+    "idEtnia": 5,
+    "lugarHechos": "Comunidad Yosoyuxi",
+    "asunto": "Conflicto de tierras comunales",
+    "relaciones": [
+      {
+        "ofendido": {
+          "nombre": "Comunidad Yosoyuxi",
+          "menorEdad": false,
+          "idTipoParte": 1,
+          "idSexo": 1
+        },
+        "procesado": {
+          "nombre": "Pedro González",
+          "menorEdad": false,
+          "idTipoParte": 2,
+          "idSexo": 1
+        },
+        "delitoRelaciones": [
+          { "idDelito": 12 }
+        ]
+      }
+    ]
+  }'
+```
+
+<Note>
+  The folio number returned in `data.folioOficialia` is generated by the `[dbo].[PA_INS_PCF_FolioTramite]` SQL Server stored procedure. The procedure writes an entry to the folio registry table and returns an `NVARCHAR(10)` output parameter. If the procedure returns an empty result the API responds with HTTP 500 and error code `SP_FOLIO_TRAMITE_NO_RESULT`.
+</Note>

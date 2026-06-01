@@ -1,0 +1,133 @@
+{
+  "projectType": "api-service",
+  "projectName": "Judicial Backend",
+  "projectDescription": "A modular Express/TypeScript/TypeORM REST API backend for managing judicial appeals (apelaciones) at a second-instance criminal court, with authentication, search, statistics, and report generation.",
+  "theme": "luma",
+  "primaryColor": "#1E3A5F",
+  "lightColor": "#2B5499",
+  "darkColor": "#0F1E33",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "configuration"
+            ]
+          },
+          {
+            "group": "Architecture",
+            "pages": [
+              "architecture/overview",
+              "architecture/modules",
+              "architecture/database"
+            ]
+          },
+          {
+            "group": "Authentication",
+            "pages": [
+              "auth/overview",
+              "auth/jwt-protect"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "core/error-handling",
+              "core/validation",
+              "core/pagination",
+              "core/rate-limiting"
+            ]
+          },
+          {
+            "group": "Report Generation",
+            "pages": [
+              "reports/excel",
+              "reports/pdf"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Authentication",
+            "pages": [
+              "api/auth/login",
+              "api/auth/refresh",
+              "api/auth/logout"
+            ]
+          },
+          {
+            "group": "Apelaciones",
+            "pages": [
+              "api/apelaciones/catalogos",
+              "api/apelaciones/create",
+              "api/apelaciones/detail",
+              "api/apelaciones/anexos"
+            ]
+          },
+          {
+            "group": "Búsqueda",
+            "pages": [
+              "api/busqueda/apelaciones",
+              "api/busqueda/plano",
+              "api/busqueda/historico"
+            ]
+          },
+          {
+            "group": "Estadísticas",
+            "pages": [
+              "api/estadisticas/plano",
+              "api/estadisticas/agrupado",
+              "api/estadisticas/exportar"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Modular architecture with domain-separated modules (apelacion, busqueda, estadistica, auth)",
+    "JWT authentication via BFF pattern with external auth API and RS256/JWKS verification",
+    "Three search modes: full (with parts and annexes), flat (basic fields only), and historical",
+    "Statistical reports in flat and grouped formats with Excel export",
+    "PDF and Excel report generation using pdfmake and ExcelJS",
+    "TypeORM integration with SQL Server (MSSQL) including stored procedure execution",
+    "Class-validator DTO validation middleware",
+    "Centralized error handling with AppError classification",
+    "Rate limiting per route group (global and auth-specific limits)",
+    "Swagger/OpenAPI interactive documentation at /api-docs"
+  ],
+  "publicApiSurface": [
+    "POST /api/auth/login",
+    "POST /api/auth/refresh",
+    "POST /api/auth/logout",
+    "GET /api/apelaciones/catalogos",
+    "GET /api/apelaciones/:idMunicipio/localidades",
+    "GET /api/apelaciones/:idApelacion/tipos-apelacion",
+    "GET /api/apelaciones/detalle",
+    "POST /api/apelaciones",
+    "POST /api/apelaciones/anexos",
+    "GET /api/apelaciones/anexos/catalogos",
+    "GET /api/busquedas/filtros",
+    "GET /api/busquedas",
+    "GET /api/busquedas/exportar-excel",
+    "GET /api/busquedas/exportar-pdf",
+    "GET /api/busquedas/plano",
+    "GET /api/busquedas/plano/exportar-excel",
+    "GET /api/busquedas/plano/exportar-pdf",
+    "GET /api/busquedas/historico/filtros",
+    "GET /api/busquedas/historico",
+    "GET /api/busquedas/historico/exportar-excel",
+    "GET /api/busquedas/historico/exportar-pdf",
+    "GET /api/estadisticas/plano",
+    "GET /api/estadisticas/agrupado",
+    "POST /api/estadisticas/exportar"
+  ]
+}

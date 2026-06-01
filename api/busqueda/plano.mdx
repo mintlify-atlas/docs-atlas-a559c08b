@@ -1,0 +1,311 @@
+---
+title: "Search Appeals: Flat Mode Without Parties or Annexes"
+sidebarTitle: "Búsqueda Plana"
+description: "GET /api/busquedas/plano searches appeals in flat projection — basic fields only, no nested parties or annexes. Faster for bulk data and exports."
+---
+
+The **flat search** (`/api/busquedas/plano`) returns `Apelacion` records in a streamlined scalar projection. Unlike the full-mode search, flat results do **not** include the nested `partes` (parties) or `anexos` (annexes) arrays. This makes the endpoint significantly faster for bulk queries, dashboard counts, and export operations where relational detail is not needed. All endpoints require a valid JWT bearer token.
+
+<Tip>
+  Prefer flat mode when building data grids, generating summary exports, or querying large date ranges. Switch to full mode (`GET /api/busquedas`) only when party or annex data is specifically required.
+</Tip>
+
+## Endpoints overview
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/busquedas/plano` | Search appeals in flat projection with filters and pagination |
+| `GET` | `/api/busquedas/plano/exportar-excel` | Export flat results as an Excel file |
+| `GET` | `/api/busquedas/plano/exportar-pdf` | Export flat results as a PDF file |
+
+---
+
+## GET /api/busquedas/plano
+
+Returns a paginated list of `ApelacionPlanoDTO` records. Each record is a flat object with all scalar fields of an appeal but without nested `partes` or `anexos`.
+
+**Authentication:** `Authorization: Bearer <token>`
+
+<Note>
+  At least one search filter (beyond `page` and `limit`) must be provided. Requests that supply only pagination parameters — or no parameters at all — will receive a `400 Bad Request` response. The filter set is validated with `PlanoFiltrosDTO.tieneFiltros()`.
+</Note>
+
+### Query parameters
+
+<ParamField query="page" type="integer" default={1}>
+  Page number for pagination. Starts at `1`.
+</ParamField>
+
+<ParamField query="limit" type="integer" default={10}>
+  Number of results per page.
+</ParamField>
+
+<ParamField query="folioOficialia" type="string">
+  Filter by the officialia folio identifier (e.g. `"FOL-001"`).
+</ParamField>
+
+<ParamField query="idSala" type="integer">
+  Filter by sala ID. Use the catalog values returned by `GET /api/busquedas/filtros`.
+</ParamField>
+
+<ParamField query="idNomenclatura" type="integer">
+  Filter by nomenclatura ID. Use the catalog values returned by `GET /api/busquedas/filtros`.
+</ParamField>
+
+<ParamField query="idApelacion" type="integer">
+  Filter by appeal type ID. Use the catalog values returned by `GET /api/busquedas/filtros`.
+</ParamField>
+
+<ParamField query="folioApelacion" type="string">
+  Filter by appeal folio / toca number (e.g. `"TOCA-2024-001"`).
+</ParamField>
+
+<ParamField query="expedienteCausa" type="string">
+  Filter by the originating criminal cause docket number.
+</ParamField>
+
+<ParamField query="observacion" type="string">
+  Filter by free-text observations recorded at intake. This filter is **exclusive to flat mode** and is not available in the full-mode search.
+</ParamField>
+
+<ParamField query="fechaInicio" type="string (date)">
+  Start of the reception date range. ISO 8601 format: `YYYY-MM-DD`.
+</ParamField>
+
+<ParamField query="fechaFin" type="string (date)">
+  End of the reception date range. ISO 8601 format: `YYYY-MM-DD`.
+</ParamField>
+
+### Response `200`
+
+<ResponseField name="status" type="string" required>
+  `"success"`
+</ResponseField>
+
+<ResponseField name="message" type="string" required>
+  Human-readable result message, e.g. `"Operación exitosa"`.
+</ResponseField>
+
+<ResponseField name="data" type="object" required>
+  Paginated result envelope.
+
+  <Expandable title="data fields">
+    <ResponseField name="planos" type="ApelacionPlanoDTO[]" required>
+      Array of flat appeal records for the current page. See [ApelacionPlanoDTO fields](#apelacionplanodto-fields) below.
+    </ResponseField>
+    <ResponseField name="total" type="integer" required>
+      Total number of records matching the applied filters across all pages.
+    </ResponseField>
+    <ResponseField name="page" type="integer" required>
+      The current page number returned.
+    </ResponseField>
+    <ResponseField name="limit" type="integer" required>
+      The page size used for this response.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### ApelacionPlanoDTO fields
+
+Each object in the `planos` array is a flat record with no nested arrays.
+
+<ResponseField name="id" type="integer" required>
+  Internal primary key of the appeal record.
+</ResponseField>
+
+<ResponseField name="folioOficialia" type="string | null">
+  Officialia folio identifier assigned at intake.
+</ResponseField>
+
+<ResponseField name="folioApelacion" type="string | null">
+  Appeal folio / toca number assigned after acceptance.
+</ResponseField>
+
+<ResponseField name="folioApelacionAnterior" type="string | null">
+  Previous toca folio if this is a re-filed or related appeal.
+</ResponseField>
+
+<ResponseField name="folioOficio" type="string | null">
+  Official correspondence folio number.
+</ResponseField>
+
+<ResponseField name="tramite" type="string" required>
+  Internal processing code.
+</ResponseField>
+
+<ResponseField name="fojas" type="integer | null">
+  Number of pages (fojas) in the dossier.
+</ResponseField>
+
+<ResponseField name="expedienteAcumulado" type="string | null">
+  Accumulated docket identifier when multiple cases are joined.
+</ResponseField>
+
+<ResponseField name="esReposicion" type="boolean | null">
+  Whether this appeal is a reposition of a prior proceeding.
+</ResponseField>
+
+<ResponseField name="expedienteCausa" type="string | null">
+  Originating criminal cause docket number.
+</ResponseField>
+
+<ResponseField name="fechaAuto" type="string (date) | null">
+  Date of the judicial auto (ruling). Format: `YYYY-MM-DD`.
+</ResponseField>
+
+<ResponseField name="fechaHoraRecepcion" type="string (date-time) | null">
+  Full timestamp of when the appeal was received. Format: ISO 8601.
+</ResponseField>
+
+<ResponseField name="fechaHoraIngresoJuz" type="string (date-time) | null">
+  Full timestamp of when the appeal entered the court system. Format: ISO 8601.
+</ResponseField>
+
+<ResponseField name="observaciones" type="string | null">
+  Free-text observations recorded at intake.
+</ResponseField>
+
+<ResponseField name="asunto" type="string | null">
+  Subject matter description of the appeal.
+</ResponseField>
+
+<ResponseField name="lugarHechos" type="string | null">
+  Geographic location where the underlying criminal act occurred.
+</ResponseField>
+
+<ResponseField name="sala" type="string | null">
+  Name of the sala currently handling the appeal.
+</ResponseField>
+
+<ResponseField name="salaAnterior" type="string | null">
+  Name of the sala that previously handled this case.
+</ResponseField>
+
+<ResponseField name="juzgado" type="string | null">
+  Name of the originating trial court.
+</ResponseField>
+
+<ResponseField name="magistrado" type="string | null">
+  Name of the magistrate assigned to the appeal.
+</ResponseField>
+
+<ResponseField name="nomenclatura" type="string | null">
+  Nomenclature classification label.
+</ResponseField>
+
+<ResponseField name="apelacion" type="string | null">
+  Appeal type name (descriptive label).
+</ResponseField>
+
+<ResponseField name="tipoApelacion" type="string | null">
+  Appeal sub-type classification.
+</ResponseField>
+
+<ResponseField name="tipoEscrito" type="string | null">
+  Type of the written submission filed.
+</ResponseField>
+
+<Note>
+  The `planos` response intentionally omits the `partes` and `anexos` arrays present in the full `ApelacionDTO`. If you need party or annex data, use `GET /api/busquedas` instead.
+</Note>
+
+### Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `400 Bad Request` | No valid search filters were provided (beyond pagination). |
+| `401 Unauthorized` | Missing or invalid `Authorization` bearer token. |
+
+---
+
+## GET /api/busquedas/plano/exportar-excel
+
+Generates and streams a binary Excel workbook (`.xlsx`) containing all flat records matching the supplied filters. Pagination parameters are not applicable — the export contains the full result set.
+
+**Authentication:** `Authorization: Bearer <token>`
+
+### Query parameters
+
+Same filter parameters as `GET /api/busquedas/plano` (excluding `page` and `limit`): `folioOficialia`, `idSala`, `idNomenclatura`, `idApelacion`, `folioApelacion`, `expedienteCausa`, `observacion`, `fechaInicio`, `fechaFin`.
+
+### Response `200`
+
+- **Content-Type:** `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`
+- **Content-Disposition:** `attachment; filename=planos.xlsx`
+- **Body:** Binary Excel file stream.
+
+### Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `401 Unauthorized` | Missing or invalid `Authorization` bearer token. |
+
+---
+
+## GET /api/busquedas/plano/exportar-pdf
+
+Generates and streams a binary PDF document containing all flat records matching the supplied filters.
+
+**Authentication:** `Authorization: Bearer <token>`
+
+### Query parameters
+
+Same filter parameters as `GET /api/busquedas/plano/exportar-excel`.
+
+### Response `200`
+
+- **Content-Type:** `application/pdf`
+- **Content-Disposition:** `attachment; filename=planos.pdf`
+- **Body:** Binary PDF file stream.
+
+### Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `401 Unauthorized` | Missing or invalid `Authorization` bearer token. |
+
+---
+
+## Examples
+
+### Search flat records by sala and date range
+
+```bash
+curl -G http://localhost:4000/api/busquedas/plano \
+  -H 'Authorization: Bearer <token>' \
+  --data-urlencode 'idSala=1' \
+  --data-urlencode 'fechaInicio=2024-01-01' \
+  --data-urlencode 'fechaFin=2024-12-31' \
+  --data-urlencode 'page=1' \
+  --data-urlencode 'limit=50'
+```
+
+### Filter by observation text
+
+```bash
+curl -G http://localhost:4000/api/busquedas/plano \
+  -H 'Authorization: Bearer <token>' \
+  --data-urlencode 'observacion=urgente' \
+  --data-urlencode 'page=1' \
+  --data-urlencode 'limit=10'
+```
+
+### Export flat results to Excel
+
+```bash
+curl -G http://localhost:4000/api/busquedas/plano/exportar-excel \
+  -H 'Authorization: Bearer <token>' \
+  --data-urlencode 'idSala=1' \
+  --data-urlencode 'fechaInicio=2024-01-01' \
+  --data-urlencode 'fechaFin=2024-12-31' \
+  -o planos.xlsx
+```
+
+### Export flat results to PDF
+
+```bash
+curl -G http://localhost:4000/api/busquedas/plano/exportar-pdf \
+  -H 'Authorization: Bearer <token>' \
+  --data-urlencode 'expedienteCausa=CAUSA-2024-100' \
+  -o planos.pdf
+```

@@ -1,0 +1,289 @@
+---
+title: "Search Historical Appeals: Legacy Records Query"
+sidebarTitle: "Histórico"
+description: "GET /api/busquedas/historico searches the historical appeals entity (ApelacionHistorico) with date ranges, party names, and offense filters."
+---
+
+The **historical search** module (`/api/busquedas/historico`) queries the `ApelacionHistorico` entity — a separate database table that stores legacy and archived appeal records migrated from prior court systems. These records have a simpler structure than current-system appeals and are optimized for historical lookups by case number, party name, offense type, and date range. All endpoints require a valid JWT bearer token.
+
+<Note>
+  Historical records are stored in the `ApelacionHistorico` table, which is **distinct** from the current `Apelacion` table queried by `/api/busquedas`. Fields, relationships, and completeness may differ from active records.
+</Note>
+
+## Endpoints overview
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/busquedas/historico/filtros` | Retrieve filter catalogs for historical search |
+| `GET` | `/api/busquedas/historico` | Search historical appeals with filters and pagination |
+| `GET` | `/api/busquedas/historico/exportar-excel` | Export historical results as an Excel file |
+| `GET` | `/api/busquedas/historico/exportar-pdf` | Export historical results as a PDF file |
+
+---
+
+## GET /api/busquedas/historico/filtros
+
+Returns the catalog values available for filtering historical records. The historical catalog is smaller than the full-mode catalog — only `salas` are provided, as other lookup tables (nomenclaturas, tipos de apelación) are not applicable to the legacy schema.
+
+**Authentication:** `Authorization: Bearer <token>`
+
+### Response `200`
+
+<ResponseField name="status" type="string" required>
+  Always `"success"` on a successful request.
+</ResponseField>
+
+<ResponseField name="data" type="object" required>
+  Historical filter catalogs.
+
+  <Expandable title="data fields">
+    <ResponseField name="salas" type="CatalogoBase[]" required>
+      List of salas available in the historical dataset. Each entry contains `id` (integer) and `nombre` (string).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `401 Unauthorized` | Missing or invalid `Authorization` bearer token. |
+
+---
+
+## GET /api/busquedas/historico
+
+Searches the `ApelacionHistorico` table and returns a paginated list of historical appeal records. Supports filtering by case numbers, party names, offense type, and two independent date ranges (reception date and appeal date).
+
+**Authentication:** `Authorization: Bearer <token>`
+
+<Note>
+  At least one search filter (beyond `page` and `limit`) must be provided. Requests that supply only pagination parameters — or no parameters at all — will receive a `400 Bad Request` response. The filter set is validated using `HistoricoFiltrosDTO.tieneFiltros()`.
+</Note>
+
+### Query parameters
+
+<ParamField query="page" type="integer" default={1}>
+  Page number for pagination. Starts at `1`.
+</ParamField>
+
+<ParamField query="limit" type="integer" default={10}>
+  Number of results per page.
+</ParamField>
+
+<ParamField query="expedienteCausa" type="string">
+  Filter by the originating criminal cause docket number.
+</ParamField>
+
+<ParamField query="toca" type="string">
+  Filter by the historical toca (appeal folio) identifier.
+</ParamField>
+
+<ParamField query="idSala" type="integer">
+  Filter by sala ID. Use the catalog values returned by `GET /api/busquedas/historico/filtros`.
+</ParamField>
+
+<ParamField query="fechaRecepcionInicial" type="string (date)">
+  Start date of the **reception** date range filter. ISO 8601 format: `YYYY-MM-DD`. Must be used together with `fechaRecepcionFinal` for a bounded range.
+</ParamField>
+
+<ParamField query="fechaRecepcionFinal" type="string (date)">
+  End date of the **reception** date range filter. ISO 8601 format: `YYYY-MM-DD`.
+</ParamField>
+
+<ParamField query="fechaApelacionInicial" type="string (date)">
+  Start date of the **appeal filing** date range filter. ISO 8601 format: `YYYY-MM-DD`. Independent of the reception date range — both can be applied simultaneously.
+</ParamField>
+
+<ParamField query="fechaApelacionFinal" type="string (date)">
+  End date of the **appeal filing** date range filter. ISO 8601 format: `YYYY-MM-DD`.
+</ParamField>
+
+<ParamField query="imputado" type="string">
+  Filter by the name of the accused (imputado). Supports partial text matching.
+</ParamField>
+
+<ParamField query="victima" type="string">
+  Filter by the name of the victim (víctima). Supports partial text matching.
+</ParamField>
+
+<ParamField query="delito" type="string">
+  Filter by the criminal offense description (delito). Supports partial text matching.
+</ParamField>
+
+### Response `200`
+
+<ResponseField name="status" type="string" required>
+  `"success"`
+</ResponseField>
+
+<ResponseField name="message" type="string" required>
+  Human-readable result message, e.g. `"Operación exitosa"`.
+</ResponseField>
+
+<ResponseField name="data" type="object" required>
+  Paginated result envelope.
+
+  <Expandable title="data fields">
+    <ResponseField name="historicos" type="ApelacionHistoricoDTO[]" required>
+      Array of historical appeal records for the current page. See [ApelacionHistoricoDTO fields](#apelacionhistoricodto-fields) below.
+    </ResponseField>
+    <ResponseField name="total" type="integer" required>
+      Total number of records matching the applied filters across all pages.
+    </ResponseField>
+    <ResponseField name="page" type="integer" required>
+      The current page number returned.
+    </ResponseField>
+    <ResponseField name="limit" type="integer" required>
+      The page size used for this response.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### ApelacionHistoricoDTO fields
+
+<ResponseField name="id" type="integer" required>
+  Internal primary key of the historical record.
+</ResponseField>
+
+<ResponseField name="toca" type="string | null">
+  Historical toca / appeal folio number as recorded in the legacy system.
+</ResponseField>
+
+<ResponseField name="expedienteCausa" type="string | null">
+  Originating criminal cause docket number.
+</ResponseField>
+
+<ResponseField name="fechaRecepcionApelacion" type="string (date) | null">
+  Date the appeal was received by the court. Format: `YYYY-MM-DD`.
+</ResponseField>
+
+<ResponseField name="fechaApelacion" type="string (date) | null">
+  Date the appeal was formally filed or registered. Format: `YYYY-MM-DD`.
+</ResponseField>
+
+<ResponseField name="imputado" type="string | null">
+  Name of the accused party in the original proceeding.
+</ResponseField>
+
+<ResponseField name="victima" type="string | null">
+  Name of the victim in the original proceeding.
+</ResponseField>
+
+<ResponseField name="delito" type="string | null">
+  Description of the criminal offense charged.
+</ResponseField>
+
+<ResponseField name="sala" type="string | null">
+  Name of the sala that handled the historical appeal.
+</ResponseField>
+
+<ResponseField name="juzgado" type="string | null">
+  Name of the originating trial court.
+</ResponseField>
+
+### Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `400 Bad Request` | No valid search filters were provided (beyond pagination). |
+| `401 Unauthorized` | Missing or invalid `Authorization` bearer token. |
+
+---
+
+## GET /api/busquedas/historico/exportar-excel
+
+Generates and streams a binary Excel workbook (`.xlsx`) with all historical records matching the supplied filters. Pagination does not apply — the export includes the full result set.
+
+**Authentication:** `Authorization: Bearer <token>`
+
+### Query parameters
+
+Same filter parameters as `GET /api/busquedas/historico` (excluding `page` and `limit`): `expedienteCausa`, `toca`, `idSala`, `fechaRecepcionInicial`, `fechaRecepcionFinal`, `fechaApelacionInicial`, `fechaApelacionFinal`, `imputado`, `victima`, `delito`.
+
+### Response `200`
+
+- **Content-Type:** `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`
+- **Content-Disposition:** `attachment; filename=historicos.xlsx`
+- **Body:** Binary Excel file stream.
+
+### Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `401 Unauthorized` | Missing or invalid `Authorization` bearer token. |
+
+---
+
+## GET /api/busquedas/historico/exportar-pdf
+
+Generates and streams a binary PDF document containing all historical records matching the supplied filters.
+
+**Authentication:** `Authorization: Bearer <token>`
+
+### Query parameters
+
+Same filter parameters as `GET /api/busquedas/historico/exportar-excel`.
+
+### Response `200`
+
+- **Content-Type:** `application/pdf`
+- **Content-Disposition:** `attachment; filename=historicos.pdf`
+- **Body:** Binary PDF file stream.
+
+### Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `401 Unauthorized` | Missing or invalid `Authorization` bearer token. |
+
+---
+
+## Examples
+
+### Search historical records by accused name and offense
+
+```bash
+curl -G http://localhost:4000/api/busquedas/historico \
+  -H 'Authorization: Bearer <token>' \
+  --data-urlencode 'imputado=Ramírez' \
+  --data-urlencode 'delito=robo' \
+  --data-urlencode 'page=1' \
+  --data-urlencode 'limit=10'
+```
+
+### Search by reception date range
+
+```bash
+curl -G http://localhost:4000/api/busquedas/historico \
+  -H 'Authorization: Bearer <token>' \
+  --data-urlencode 'fechaRecepcionInicial=2020-01-01' \
+  --data-urlencode 'fechaRecepcionFinal=2020-12-31' \
+  --data-urlencode 'idSala=3' \
+  --data-urlencode 'page=1' \
+  --data-urlencode 'limit=25'
+```
+
+### Search by both date ranges simultaneously
+
+```bash
+curl -G http://localhost:4000/api/busquedas/historico \
+  -H 'Authorization: Bearer <token>' \
+  --data-urlencode 'fechaRecepcionInicial=2019-06-01' \
+  --data-urlencode 'fechaRecepcionFinal=2019-12-31' \
+  --data-urlencode 'fechaApelacionInicial=2020-01-01' \
+  --data-urlencode 'fechaApelacionFinal=2020-06-30' \
+  --data-urlencode 'page=1' \
+  --data-urlencode 'limit=10'
+```
+
+### Export historical records to Excel
+
+```bash
+curl -G http://localhost:4000/api/busquedas/historico/exportar-excel \
+  -H 'Authorization: Bearer <token>' \
+  --data-urlencode 'idSala=2' \
+  --data-urlencode 'fechaRecepcionInicial=2018-01-01' \
+  --data-urlencode 'fechaRecepcionFinal=2022-12-31' \
+  -o historicos.xlsx
+```

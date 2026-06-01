@@ -1,0 +1,391 @@
+---
+title: "Search Appeals: Full Mode with Parties and Annexes"
+sidebarTitle: "Búsqueda Completa"
+description: "GET /api/busquedas searches judicial appeals with full relational data including parties and annexes. Supports filtering, pagination, and Excel/PDF export."
+---
+
+The **full appeals search** module (`/api/busquedas`) returns complete `Apelacion` records from the current court system, including nested arrays of parties (`partes`) and document annexes (`anexos`). This is the richest projection available and is suited for case review, legal reporting, and export tasks where every relational detail is required. All endpoints in this group require a valid JWT bearer token.
+
+## Endpoints overview
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/busquedas/filtros` | Retrieve filter catalogs (salas, nomenclaturas, tipos de apelación) |
+| `GET` | `/api/busquedas` | Search appeals with filters and pagination |
+| `GET` | `/api/busquedas/exportar-excel` | Export filtered results as an Excel file |
+| `GET` | `/api/busquedas/exportar-pdf` | Export filtered results as a PDF file |
+
+---
+
+## GET /api/busquedas/filtros
+
+Returns the catalog values needed to populate search dropdowns on the client — salas, nomenclaturas, and tipos de apelación. No query parameters are required.
+
+**Authentication:** `Authorization: Bearer <token>`
+
+### Response `200`
+
+<ResponseField name="status" type="string" required>
+  Always `"success"` on a successful request.
+</ResponseField>
+
+<ResponseField name="data" type="object" required>
+  Catalog arrays used to populate filter dropdowns.
+
+  <Expandable title="data fields">
+    <ResponseField name="salas" type="CatalogoBase[]" required>
+      List of available salas (court divisions). Each entry contains `id` (integer) and `nombre` (string).
+    </ResponseField>
+    <ResponseField name="nomenclaturas" type="CatalogoBase[]" required>
+      List of nomenclatura catalog entries. Each entry contains `id` (integer) and `nombre` (string).
+    </ResponseField>
+    <ResponseField name="apelaciones" type="CatalogoBase[]" required>
+      List of appeal type catalog entries. Each entry contains `id` (integer) and `nombre` (string).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+## GET /api/busquedas
+
+Searches the `Apelacion` table and returns a paginated list of full appeal records, each including their associated `partes` and `anexos` arrays.
+
+**Authentication:** `Authorization: Bearer <token>`
+
+<Note>
+  At least one search filter (beyond `page` and `limit`) must be provided. Requests that supply only pagination parameters — or no parameters at all — will receive a `400 Bad Request` response. The server evaluates the filter set using `ApelacionFiltrosDTO.tieneFiltros()`.
+</Note>
+
+### Query parameters
+
+<ParamField query="page" type="integer" default={1}>
+  Page number for pagination. Starts at `1`.
+</ParamField>
+
+<ParamField query="limit" type="integer" default={10}>
+  Number of results per page.
+</ParamField>
+
+<ParamField query="folioOficialia" type="string">
+  Filter by the internal officialia folio identifier (e.g. `"FOL-001"`). Partial matches are supported depending on the service implementation.
+</ParamField>
+
+<ParamField query="idSala" type="integer">
+  Filter by sala ID. Use the catalog values returned by `GET /api/busquedas/filtros`.
+</ParamField>
+
+<ParamField query="idNomenclatura" type="integer">
+  Filter by nomenclatura ID. Use the catalog values returned by `GET /api/busquedas/filtros`.
+</ParamField>
+
+<ParamField query="idApelacion" type="integer">
+  Filter by appeal type ID. Use the catalog values returned by `GET /api/busquedas/filtros`.
+</ParamField>
+
+<ParamField query="folioApelacion" type="string">
+  Filter by the appeal folio (toca number), e.g. `"TOCA-2024-001"`.
+</ParamField>
+
+<ParamField query="expedienteCausa" type="string">
+  Filter by the originating criminal cause docket number.
+</ParamField>
+
+<ParamField query="nombreParte" type="string">
+  Filter by party name (defendant, victim, or other participant). The search is applied across the related `partes` records.
+</ParamField>
+
+<ParamField query="fechaInicio" type="string (date)">
+  Start of the reception date range. ISO 8601 format: `YYYY-MM-DD`.
+</ParamField>
+
+<ParamField query="fechaFin" type="string (date)">
+  End of the reception date range. ISO 8601 format: `YYYY-MM-DD`.
+</ParamField>
+
+### Response `200`
+
+<ResponseField name="status" type="string" required>
+  `"success"`
+</ResponseField>
+
+<ResponseField name="message" type="string" required>
+  Human-readable result message, e.g. `"Operación exitosa"`.
+</ResponseField>
+
+<ResponseField name="data" type="object" required>
+  Paginated result envelope.
+
+  <Expandable title="data fields">
+    <ResponseField name="apelaciones" type="ApelacionDTO[]" required>
+      Array of full appeal records for the current page. See the [ApelacionDTO fields](#apelacion-dto-fields) section below.
+    </ResponseField>
+    <ResponseField name="total" type="integer" required>
+      Total number of records matching the applied filters across all pages.
+    </ResponseField>
+    <ResponseField name="page" type="integer" required>
+      The current page number returned.
+    </ResponseField>
+    <ResponseField name="limit" type="integer" required>
+      The page size used for this response.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### ApelacionDTO fields
+
+Each object in the `apelaciones` array has the following structure.
+
+<ResponseField name="id" type="integer" required>
+  Internal primary key of the appeal record.
+</ResponseField>
+
+<ResponseField name="folioOficialia" type="string" required>
+  Officialia folio identifier assigned at intake.
+</ResponseField>
+
+<ResponseField name="folioApelacion" type="string | null">
+  Appeal folio / toca number assigned after acceptance.
+</ResponseField>
+
+<ResponseField name="tramite" type="string" required>
+  Internal processing code.
+</ResponseField>
+
+<ResponseField name="folioApelacionAnterior" type="string | null">
+  Previous toca folio if this is a re-filed or related appeal.
+</ResponseField>
+
+<ResponseField name="folioOficio" type="string | null">
+  Official correspondence folio number.
+</ResponseField>
+
+<ResponseField name="fojas" type="integer | null">
+  Number of pages (fojas) in the dossier.
+</ResponseField>
+
+<ResponseField name="expedienteAcumulado" type="string | null">
+  Accumulated docket identifier when multiple cases are joined.
+</ResponseField>
+
+<ResponseField name="esReposicion" type="boolean | null">
+  Whether this appeal is a reposition of a prior proceeding.
+</ResponseField>
+
+<ResponseField name="expedienteCausa" type="string | null">
+  Originating criminal cause docket number.
+</ResponseField>
+
+<ResponseField name="fechaAuto" type="string (date) | null">
+  Date of the judicial auto (ruling). Format: `YYYY-MM-DD`.
+</ResponseField>
+
+<ResponseField name="fechaHoraRecepcion" type="string (date-time) | null">
+  Full timestamp of when the appeal was received. Format: ISO 8601.
+</ResponseField>
+
+<ResponseField name="fechaHoraIngresoJuz" type="string (date-time) | null">
+  Full timestamp of when the appeal entered the court system (juzgado intake). Format: ISO 8601.
+</ResponseField>
+
+<ResponseField name="observaciones" type="string | null">
+  Free-text observations recorded at intake.
+</ResponseField>
+
+<ResponseField name="asunto" type="string | null">
+  Subject matter description of the appeal.
+</ResponseField>
+
+<ResponseField name="lugarHechos" type="string | null">
+  Geographic location where the underlying criminal act occurred.
+</ResponseField>
+
+<ResponseField name="sala" type="string | null">
+  Name of the sala (court division) currently handling the appeal.
+</ResponseField>
+
+<ResponseField name="salaAnterior" type="string | null">
+  Name of the sala that previously handled this case (for reassigned appeals).
+</ResponseField>
+
+<ResponseField name="juzgado" type="string | null">
+  Name of the originating trial court (juzgado de origen).
+</ResponseField>
+
+<ResponseField name="magistrado" type="string | null">
+  Name of the magistrate assigned to the appeal.
+</ResponseField>
+
+<ResponseField name="nomenclatura" type="string | null">
+  Nomenclature classification label.
+</ResponseField>
+
+<ResponseField name="apelacion" type="string | null">
+  Appeal type name (descriptive label).
+</ResponseField>
+
+<ResponseField name="tipoApelacion" type="string | null">
+  Appeal sub-type classification.
+</ResponseField>
+
+<ResponseField name="tipoEscrito" type="string | null">
+  Type of the written submission filed (e.g. `"Escrito de apelación"`).
+</ResponseField>
+
+<ResponseField name="partes" type="ParteDTO[]" required>
+  Parties involved in the appeal (defendants, victims, counsel, etc.).
+
+  <Expandable title="ParteDTO fields">
+    <ResponseField name="nombre" type="string | null">
+      Full name of the party.
+    </ResponseField>
+    <ResponseField name="direccion" type="string | null">
+      Registered address of the party.
+    </ResponseField>
+    <ResponseField name="menorEdad" type="boolean | null">
+      Whether the party is a minor.
+    </ResponseField>
+    <ResponseField name="sexo" type="string | null">
+      Sex of the party (e.g. `"Masculino"`, `"Femenino"`).
+    </ResponseField>
+    <ResponseField name="tipoParte" type="string | null">
+      Role of the party in the proceeding (e.g. `"Ofendido"`, `"Imputado"`).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="anexos" type="AnexoDTO[]" required>
+  Document annexes attached to the appeal.
+
+  <Expandable title="AnexoDTO fields">
+    <ResponseField name="id" type="integer" required>
+      Primary key of the annexe record.
+    </ResponseField>
+    <ResponseField name="descripcion" type="string | null">
+      Description of the annexed document.
+    </ResponseField>
+    <ResponseField name="esValor" type="boolean | null">
+      Whether the annex has a monetary value.
+    </ResponseField>
+    <ResponseField name="monto" type="string | null">
+      Monetary amount if `esValor` is `true`.
+    </ResponseField>
+    <ResponseField name="cantidad" type="integer | null">
+      Quantity of copies or items.
+    </ResponseField>
+    <ResponseField name="orden" type="integer" required>
+      Display order of the annex within the appeal.
+    </ResponseField>
+    <ResponseField name="idApelacion" type="integer" required>
+      Foreign key back to the parent appeal.
+    </ResponseField>
+    <ResponseField name="idAnexo" type="integer" required>
+      Catalog ID of the annex type.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `400 Bad Request` | No valid search filters were provided (beyond pagination). |
+| `401 Unauthorized` | Missing or invalid `Authorization` bearer token. |
+
+---
+
+## GET /api/busquedas/exportar-excel
+
+Generates and streams a binary Excel workbook (`.xlsx`) containing all records matching the supplied filters. Pagination parameters are ignored — the export contains the full result set.
+
+**Authentication:** `Authorization: Bearer <token>`
+
+<Tip>
+  Use the same filter parameters as the search endpoint. The response includes a `Content-Disposition: attachment; filename=apelaciones.xlsx` header so browsers will prompt a file download automatically.
+</Tip>
+
+### Query parameters
+
+Same filter parameters as `GET /api/busquedas` (excluding `page` and `limit`): `folioOficialia`, `idSala`, `idNomenclatura`, `idApelacion`, `folioApelacion`, `expedienteCausa`, `nombreParte`, `fechaInicio`, `fechaFin`.
+
+### Response `200`
+
+- **Content-Type:** `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`
+- **Content-Disposition:** `attachment; filename=apelaciones.xlsx`
+- **Body:** Binary Excel file stream.
+
+### Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `401 Unauthorized` | Missing or invalid `Authorization` bearer token. |
+
+---
+
+## GET /api/busquedas/exportar-pdf
+
+Generates and streams a binary PDF document containing all records matching the supplied filters.
+
+**Authentication:** `Authorization: Bearer <token>`
+
+### Query parameters
+
+Same filter parameters as `GET /api/busquedas/exportar-excel`.
+
+### Response `200`
+
+- **Content-Type:** `application/pdf`
+- **Content-Disposition:** `attachment; filename=apelaciones.pdf`
+- **Body:** Binary PDF file stream.
+
+### Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `401 Unauthorized` | Missing or invalid `Authorization` bearer token. |
+
+---
+
+## Examples
+
+### Search appeals by sala and date range
+
+```bash
+curl -G http://localhost:4000/api/busquedas \
+  -H 'Authorization: Bearer <token>' \
+  --data-urlencode 'idSala=2' \
+  --data-urlencode 'fechaInicio=2024-01-01' \
+  --data-urlencode 'fechaFin=2024-06-30' \
+  --data-urlencode 'page=1' \
+  --data-urlencode 'limit=20'
+```
+
+### Search by party name
+
+```bash
+curl -G http://localhost:4000/api/busquedas \
+  -H 'Authorization: Bearer <token>' \
+  --data-urlencode 'nombreParte=García López' \
+  --data-urlencode 'page=1' \
+  --data-urlencode 'limit=10'
+```
+
+### Export to Excel
+
+```bash
+curl -G http://localhost:4000/api/busquedas/exportar-excel \
+  -H 'Authorization: Bearer <token>' \
+  --data-urlencode 'idSala=2' \
+  --data-urlencode 'fechaInicio=2024-01-01' \
+  --data-urlencode 'fechaFin=2024-06-30' \
+  -o apelaciones.xlsx
+```
+
+### Export to PDF
+
+```bash
+curl -G http://localhost:4000/api/busquedas/exportar-pdf \
+  -H 'Authorization: Bearer <token>' \
+  --data-urlencode 'folioApelacion=TOCA-2024-001' \
+  -o apelaciones.pdf
+```

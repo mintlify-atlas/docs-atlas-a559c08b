@@ -1,0 +1,250 @@
+---
+title: "Appeal Annexes: Add Documents and Retrieve Catalog"
+sidebarTitle: "Anexos"
+description: "POST /api/apelaciones/anexos adds document annexes to an existing appeal. GET /api/apelaciones/anexos/catalogos returns the available annex type catalog."
+---
+
+Annexes (anexos) are the physical or digital documents submitted alongside an appeal — originals, certified copies, monetary values, and other supporting materials. The two endpoints on this page let client applications load the list of recognized annex types and then associate one or more of those types (with quantities and optional monetary values) to an existing appeal record. Both endpoints require authentication.
+
+---
+
+## GET /api/apelaciones/anexos/catalogos
+
+Returns the full catalog of available annex types. Fetch this list before showing the annex-addition form so the UI can render the correct labels for each `idAnexo`.
+
+### Authentication
+
+<Warning>
+  A valid Bearer JWT is required. Requests without an `Authorization: Bearer <token>` header return **401 Unauthorized**.
+</Warning>
+
+### Request Parameters
+
+This endpoint takes no query or path parameters.
+
+### Response — 200 OK
+
+<ResponseField name="status" type="string">
+  `"success"`
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  `"Catálogos de anexos obtenidos"`
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <ResponseField name="data.anexos" type="CatalogoBase[]">
+    Array of annex type entries. Each item has:
+    - `id` (number) — use this as `idAnexo` when posting annexes.
+    - `descripcion` (string) — human-readable label (e.g. `"Copias certificadas"`, `"Originales"`).
+
+    <Note>
+      The catalog may contain an entry for "Otro" (Other). When an "Otro" type is available, its `id` in the catalog is used as a **positive integer** in the catalog list. However, when posting annexes, passing a **negative** `idAnexo` signals a free-text "other" document — in that case `otroAnexo` becomes required. See the `POST /api/apelaciones/anexos` section below for details.
+    </Note>
+  </ResponseField>
+</ResponseField>
+
+### Error Responses
+
+| HTTP Status | Reason | Description |
+|---|---|---|
+| `401 Unauthorized` | Missing or invalid JWT | Authentication failed. |
+
+### Example Request
+
+```bash
+curl 'http://localhost:4000/api/apelaciones/anexos/catalogos' \
+  -H 'Authorization: Bearer <token>'
+```
+
+### Example Response
+
+```json
+{
+  "status": "success",
+  "message": "Catálogos de anexos obtenidos",
+  "data": {
+    "anexos": [
+      { "id": 1, "descripcion": "Originales" },
+      { "id": 2, "descripcion": "Copias simples" },
+      { "id": 3, "descripcion": "Copias certificadas" },
+      { "id": 4, "descripcion": "Valores" },
+      { "id": 5, "descripcion": "Discos compactos" }
+    ]
+  }
+}
+```
+
+---
+
+## POST /api/apelaciones/anexos
+
+Attaches one or more annex items to an existing appeal. Each item specifies the annex type, quantity, whether it carries a monetary value, and optionally a free-text description for custom ("other") document types. The endpoint validates that `idApelacion` and the `anexos` array are both present and non-empty before persisting.
+
+### Authentication
+
+<Warning>
+  A valid Bearer JWT is required. Requests without an `Authorization: Bearer <token>` header return **401 Unauthorized**.
+</Warning>
+
+### Request Body
+
+<ParamField body="idApelacion" type="integer" required>
+  The internal database ID of the appeal to attach annexes to. This is the `data.id` value returned when the appeal was created — **not** the folio string.
+</ParamField>
+
+<ParamField body="anexos" type="AnexoItemDTO[]" required>
+  Array of annex items to add. Must contain at least one item.
+
+  <Expandable title="AnexoItemDTO fields">
+    <ParamField body="idAnexo" type="integer" required>
+      ID from the annex catalog (`GET /api/apelaciones/anexos/catalogos`). Pass a **negative integer** to indicate a free-text "other" document type; in this case `otroAnexo` becomes required.
+    </ParamField>
+    <ParamField body="otroAnexo" type="string">
+      Free-text description of the document. **Required when `idAnexo < 0`**. Ignored when `idAnexo` is a valid catalog ID (positive integer).
+    </ParamField>
+    <ParamField body="cantidad" type="integer" required>
+      Number of copies or units of this document type being submitted.
+    </ParamField>
+    <ParamField body="esValor" type="boolean" required>
+      Set to `true` if this annex represents a monetary value (e.g. a cashier's cheque or cash deposit). When `true`, provide a `monto`.
+    </ParamField>
+    <ParamField body="monto" type="string">
+      The monetary amount as a decimal string (e.g. `"1500.00"`). Optional; only meaningful when `esValor` is `true`.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Response — 201 Created
+
+<ResponseField name="status" type="string">
+  `"success"`
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  `"Anexos agregados correctamente"`
+</ResponseField>
+
+<ResponseField name="data" type="AnexoRecord[]">
+  Array of the newly created annex records, one entry per item in the submitted `anexos` array.
+
+  <ResponseField name="data[].id" type="integer">
+    Internal ID of the created annex record.
+  </ResponseField>
+  <ResponseField name="data[].idApelacion" type="integer">
+    ID of the appeal the annex was attached to.
+  </ResponseField>
+  <ResponseField name="data[].idAnexo" type="integer">
+    Catalog ID used (or the negative integer for "other" types).
+  </ResponseField>
+  <ResponseField name="data[].cantidad" type="integer">
+    Quantity of the document submitted.
+  </ResponseField>
+  <ResponseField name="data[].esValor" type="boolean">
+    Whether this annex represents a monetary value.
+  </ResponseField>
+  <ResponseField name="data[].monto" type="string">
+    The monetary amount, if applicable.
+  </ResponseField>
+</ResponseField>
+
+### Error Responses
+
+| HTTP Status | Reason | Description |
+|---|---|---|
+| `400 Bad Request` | Missing `idApelacion` | The request body does not include `idApelacion`. |
+| `400 Bad Request` | Empty or missing `anexos` array | `anexos` is absent, not an array, or has zero items. |
+| `400 Bad Request` | Validation failure | One or more `AnexoItemDTO` fields failed class-validator rules (e.g. `idAnexo` is not an integer, `otroAnexo` missing when required). |
+| `401 Unauthorized` | Missing or invalid JWT | Authentication failed. |
+
+### Example Request — Standard Annexes
+
+```bash
+curl -X POST 'http://localhost:4000/api/apelaciones/anexos' \
+  -H 'Authorization: Bearer <token>' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "idApelacion": 87,
+    "anexos": [
+      {
+        "idAnexo": 1,
+        "cantidad": 3,
+        "esValor": false
+      },
+      {
+        "idAnexo": 3,
+        "cantidad": 1,
+        "esValor": false
+      }
+    ]
+  }'
+```
+
+### Example Request — Annex with Monetary Value
+
+```bash
+curl -X POST 'http://localhost:4000/api/apelaciones/anexos' \
+  -H 'Authorization: Bearer <token>' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "idApelacion": 87,
+    "anexos": [
+      {
+        "idAnexo": 4,
+        "cantidad": 1,
+        "esValor": true,
+        "monto": "5000.00"
+      }
+    ]
+  }'
+```
+
+### Example Request — Free-text "Other" Annex
+
+```bash
+curl -X POST 'http://localhost:4000/api/apelaciones/anexos' \
+  -H 'Authorization: Bearer <token>' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "idApelacion": 87,
+    "anexos": [
+      {
+        "idAnexo": -1,
+        "otroAnexo": "Plano topográfico de la parcela en disputa",
+        "cantidad": 2,
+        "esValor": false
+      }
+    ]
+  }'
+```
+
+### Example Response
+
+```json
+{
+  "status": "success",
+  "message": "Anexos agregados correctamente",
+  "data": [
+    {
+      "id": 501,
+      "idApelacion": 87,
+      "idAnexo": 1,
+      "cantidad": 3,
+      "esValor": false,
+      "monto": null
+    },
+    {
+      "id": 502,
+      "idApelacion": 87,
+      "idAnexo": 3,
+      "cantidad": 1,
+      "esValor": false,
+      "monto": null
+    }
+  ]
+}
+```
+
+<Tip>
+  You can add annexes to an appeal in multiple batches by calling `POST /api/apelaciones/anexos` more than once with the same `idApelacion`. Each call appends new records — it does not replace existing ones. To review all annexes currently on file, use `GET /api/apelaciones/detalle?folioOficialia=<folio>` and inspect the full appeal detail.
+</Tip>

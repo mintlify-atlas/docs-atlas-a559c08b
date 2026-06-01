@@ -1,0 +1,110 @@
+---
+title: "POST /api/auth/refresh — Renew Access Token"
+sidebarTitle: "POST /refresh"
+description: "POST /api/auth/refresh uses the httpOnly refreshToken cookie to obtain a new access_token JWT without requiring the user to re-authenticate."
+---
+
+The refresh endpoint allows a client to obtain a new `access_token` without asking the user to log in again. It reads the `refreshToken` cookie set during [`/login`](/api/auth/login), forwards it to the external auth service (`/api/AuthJWT/RefreshToken`), and returns a fresh JWT. If the external service issues a new refresh token, the cookie is silently rotated as well.
+
+## Endpoint
+
+**`POST /api/auth/refresh`**
+
+| Property | Value |
+|---|---|
+| Auth required | No — uses the `refreshToken` httpOnly cookie instead |
+| Request body | None |
+| Content-Type | Not required |
+
+---
+
+## Request
+
+No JSON body is needed. The endpoint reads the `Cookie` request header automatically. The browser or HTTP client must send the `refreshToken` cookie that was set by a previous call to [`/login`](/api/auth/login).
+
+<Warning>
+  If the `Cookie` header is entirely absent, the server immediately returns `401` with code `NO_REFRESH_COOKIE` — it does not attempt to contact the external auth service.
+</Warning>
+
+---
+
+## Response — 200 OK
+
+A successful token renewal returns a new `access_token`. If the external service rotates the refresh token, the `Set-Cookie` header is updated automatically.
+
+<ResponseField name="status" type="string">
+  Always `"success"` on a 200 response.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Human-readable confirmation, e.g. `"Token renovado"`.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="data fields">
+    <ResponseField name="access_token" type="string">
+      A new signed JWT Bearer token. Replace the previously stored token with this value. Use it in the `Authorization: Bearer <token>` header for all subsequent protected requests.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Set-Cookie header (conditional)
+
+When the external auth service returns a rotated refresh token, the backend updates the cookie:
+
+```
+Set-Cookie: refreshToken=<new-value>; HttpOnly; Path=/api/auth; SameSite=<policy>; Max-Age=86400
+```
+
+If the external service does not rotate the token, no new `Set-Cookie` header is sent and the existing cookie remains valid.
+
+---
+
+## Error Responses
+
+| Status | Description |
+|---|---|
+| 401 | Refresh token is missing, expired, or has been revoked — the user must log in again |
+| 503 | External auth service is unreachable or returned an unexpected error |
+
+---
+
+## Example
+
+### Request
+
+```bash
+curl -X POST http://localhost:4000/api/auth/refresh \
+  -b cookies.txt \
+  -c cookies.txt
+```
+
+The `-b cookies.txt` flag sends the stored `refreshToken` cookie, and `-c cookies.txt` saves any rotated cookie returned by the server.
+
+### Success response
+
+```json
+{
+  "status": "success",
+  "message": "Token renovado",
+  "data": {
+    "access_token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9..."
+  }
+}
+```
+
+### Expired or missing token response (401)
+
+```json
+{
+  "status": "error",
+  "code": "UNAUTHORIZED",
+  "message": "Refresh token inválido o expirado"
+}
+```
+
+---
+
+<Tip>
+  Proactively call `/refresh` before the `access_token` expires rather than waiting for a `401` on a protected route. Decode the token and inspect the `exp` claim (Unix timestamp) to schedule the refresh ahead of time, ensuring uninterrupted sessions without noticeable latency for your users.
+</Tip>

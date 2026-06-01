@@ -1,0 +1,93 @@
+---
+title: "POST /api/auth/logout — Revoke Session and Clear Cookie"
+sidebarTitle: "POST /logout"
+description: "POST /api/auth/logout revokes the session on the external auth service and clears the httpOnly refreshToken cookie. Local session closes even if revocation fails."
+---
+
+The logout endpoint terminates the user's session in two steps: it forwards the current `refreshToken` cookie to the external auth service's revocation endpoint (`/api/AuthJWT/Revoke`), then unconditionally clears the `refreshToken` cookie on the client. Even if the external revocation call fails — for example, because the auth service is temporarily unavailable — the local cookie is still cleared and the backend considers the session closed.
+
+## Endpoint
+
+**`POST /api/auth/logout`**
+
+| Property | Value |
+|---|---|
+| Auth required | No — uses the `refreshToken` httpOnly cookie |
+| Request body | None |
+| Content-Type | Not required |
+
+---
+
+## Request
+
+No JSON body is needed. The endpoint reads the `Cookie` request header to forward the session to the external auth service. If no cookie is present, the revocation step is skipped entirely and the response is still `200 OK`.
+
+---
+
+## Response — 200 OK
+
+The response confirms the session has been closed. Regardless of whether the external revocation succeeded or failed, the `refreshToken` cookie is cleared in the `Set-Cookie` header.
+
+<ResponseField name="status" type="string">
+  Always `"success"` on a 200 response.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Human-readable confirmation: `"Sesión cerrada"`.
+</ResponseField>
+
+<ResponseField name="data" type="null">
+  Always `null` for this endpoint.
+</ResponseField>
+
+### Set-Cookie header
+
+The server clears the cookie by setting it to an expired value:
+
+```
+Set-Cookie: refreshToken=; HttpOnly; Path=/api/auth; Max-Age=0
+```
+
+After this response, the `refreshToken` cookie is no longer present in the client's cookie store and cannot be used to call `/refresh`.
+
+---
+
+## Error Responses
+
+| Status | Description |
+|---|---|
+| 503 | External revocation call failed — the local session is still closed and the cookie is still cleared |
+
+<Note>
+  Even when the external auth service is unreachable and returns a 503, the backend catches the error internally, logs a warning, and proceeds to clear the local `refreshToken` cookie. From the client's perspective the logout always succeeds: the cookie is gone, and any previously issued `access_token` will expire naturally when its `exp` claim is reached.
+</Note>
+
+---
+
+## Example
+
+### Request
+
+```bash
+curl -X POST http://localhost:4000/api/auth/logout \
+  -b cookies.txt \
+  -c cookies.txt
+```
+
+The `-b cookies.txt` flag sends the stored `refreshToken` cookie so the backend can forward it to the external revocation endpoint. The `-c cookies.txt` flag allows curl to persist the cleared cookie from the response.
+
+### Success response
+
+```json
+{
+  "status": "success",
+  "message": "Sesión cerrada",
+  "data": null
+}
+```
+
+---
+
+<Warning>
+  Clearing the cookie does not immediately invalidate an `access_token` that was already issued — it remains valid until its `exp` claim expires. If you need to protect against token reuse after logout, implement token blocklisting at the authorization middleware level or keep `access_token` lifetimes short.
+</Warning>

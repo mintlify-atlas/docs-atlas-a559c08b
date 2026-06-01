@@ -1,0 +1,184 @@
+---
+title: "GET /api/estadisticas/plano — Flat Statistical Report"
+sidebarTitle: "GET /plano"
+description: "GET /api/estadisticas/plano returns a paginated flat list of appeal statistics from the PA_SEL_PCF_EstadisticaApelaciones stored procedure."
+---
+
+The **flat statistical report** endpoint returns a paginated, row-level list of appeal statistics produced by the `PA_SEL_PCF_EstadisticaApelaciones` stored procedure. Each record in the response corresponds to a single appeal event enriched with reception month, entry month, and sala assignment data. This projection is useful for raw data analysis, audit exports, and feeding tabular reports where every individual record is required.
+
+<Note>
+  At least one filter parameter must be provided. Requests without any of `idSala`, `idNomenclatura`, `idApelacion`, `fechaInicio`, or `fechaFin` will receive a `400 Bad Request` response. Filter validation is enforced by `EstadisticaFiltrosDTO.tieneFiltros()`.
+</Note>
+
+## Endpoint
+
+```
+GET /api/estadisticas/plano
+```
+
+**Authentication:** `Authorization: Bearer <token>`
+
+---
+
+## Query parameters
+
+<ParamField query="page" type="integer" default={1}>
+  Page number for pagination. Starts at `1`.
+</ParamField>
+
+<ParamField query="limit" type="integer" default={10}>
+  Number of statistical records per page.
+</ParamField>
+
+<ParamField query="idSala" type="integer">
+  Filter results to a specific sala (court division). Accepts the numeric ID of the sala.
+</ParamField>
+
+<ParamField query="idNomenclatura" type="integer">
+  Filter results to a specific nomenclatura classification. Accepts the numeric ID of the nomenclatura.
+</ParamField>
+
+<ParamField query="idApelacion" type="integer">
+  Filter results to a specific appeal type. Accepts the numeric ID of the appeal type.
+</ParamField>
+
+<ParamField query="fechaInicio" type="string (date)">
+  Start of the date range filter applied to appeal reception timestamps. ISO 8601 format: `YYYY-MM-DD`.
+</ParamField>
+
+<ParamField query="fechaFin" type="string (date)">
+  End of the date range filter applied to appeal reception timestamps. ISO 8601 format: `YYYY-MM-DD`.
+</ParamField>
+
+---
+
+## Response `200`
+
+<ResponseField name="status" type="string" required>
+  `"success"`
+</ResponseField>
+
+<ResponseField name="message" type="string" required>
+  Human-readable result description, e.g. `"Reporte plano obtenido exitosamente"`.
+</ResponseField>
+
+<ResponseField name="data" type="object" required>
+  Paginated result envelope.
+
+  <Expandable title="data fields">
+    <ResponseField name="registros" type="EstadisticaDto[]" required>
+      Array of statistical records for the current page. See [EstadisticaDto fields](#estadisticadto-fields) below.
+    </ResponseField>
+    <ResponseField name="total" type="integer" required>
+      Total number of records matching the applied filters across all pages.
+    </ResponseField>
+    <ResponseField name="page" type="integer" required>
+      The current page number returned.
+    </ResponseField>
+    <ResponseField name="limit" type="integer" required>
+      The page size used for this response.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### EstadisticaDto fields
+
+<ResponseField name="idApelacion" type="integer" required>
+  Numeric ID of the appeal type associated with this record.
+</ResponseField>
+
+<ResponseField name="sala" type="string" required>
+  Name of the sala handling this appeal (e.g. `"Sala Penal 1"`).
+</ResponseField>
+
+<ResponseField name="tramite" type="string" required>
+  Internal processing code for the appeal.
+</ResponseField>
+
+<ResponseField name="folioOficialia" type="string" required>
+  Officialia folio identifier for this appeal record.
+</ResponseField>
+
+<ResponseField name="nomenclatura" type="string" required>
+  Nomenclature classification label.
+</ResponseField>
+
+<ResponseField name="folioToca" type="string" required>
+  Toca (appeal folio) number assigned to the case.
+</ResponseField>
+
+<ResponseField name="apelacion" type="string" required>
+  Name of the appeal type.
+</ResponseField>
+
+<ResponseField name="tipoApelacion" type="string | null">
+  Appeal sub-type classification. May be `null` if not categorized.
+</ResponseField>
+
+<ResponseField name="tipoEscrito" type="string" required>
+  Type of the written submission filed (e.g. `"Escrito de apelación"`).
+</ResponseField>
+
+<ResponseField name="fechaHoraRecepcion" type="string (date-time)" required>
+  Full ISO 8601 timestamp of when the appeal was received by the court.
+</ResponseField>
+
+<ResponseField name="fechaHoraIngresoJuzgado" type="string (date-time) | null">
+  Full ISO 8601 timestamp of when the appeal was entered into the juzgado system. May be `null` for legacy records.
+</ResponseField>
+
+<ResponseField name="juzgadoOrigen" type="string" required>
+  Name of the originating trial court.
+</ResponseField>
+
+<ResponseField name="mesRecep" type="string" required>
+  Human-readable month name of the reception date (e.g. `"Enero"`, `"Febrero"`).
+</ResponseField>
+
+<ResponseField name="añoRecep" type="integer" required>
+  Four-digit year of the reception date (e.g. `2024`).
+</ResponseField>
+
+<ResponseField name="mesIngreso" type="string | null">
+  Human-readable month name of the juzgado entry date. `null` if `fechaHoraIngresoJuzgado` is absent.
+</ResponseField>
+
+<ResponseField name="añoIngreso" type="integer | null">
+  Four-digit year of the juzgado entry date. `null` if `fechaHoraIngresoJuzgado` is absent.
+</ResponseField>
+
+---
+
+## Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `400 Bad Request` | No valid filter parameters were provided (beyond pagination). |
+| `401 Unauthorized` | Missing or invalid `Authorization` bearer token. |
+
+---
+
+## Example
+
+### Retrieve flat statistics for a sala and year
+
+```bash
+curl -G http://localhost:4000/api/estadisticas/plano \
+  -H 'Authorization: Bearer <token>' \
+  --data-urlencode 'idSala=1' \
+  --data-urlencode 'fechaInicio=2024-01-01' \
+  --data-urlencode 'fechaFin=2024-12-31' \
+  --data-urlencode 'page=1' \
+  --data-urlencode 'limit=50'
+```
+
+### Filter by nomenclatura and appeal type
+
+```bash
+curl -G http://localhost:4000/api/estadisticas/plano \
+  -H 'Authorization: Bearer <token>' \
+  --data-urlencode 'idNomenclatura=3' \
+  --data-urlencode 'idApelacion=7' \
+  --data-urlencode 'page=1' \
+  --data-urlencode 'limit=10'
+```

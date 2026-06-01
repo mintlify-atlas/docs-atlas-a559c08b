@@ -1,0 +1,144 @@
+---
+title: "POST /api/estadisticas/exportar — Export Statistics to Excel"
+sidebarTitle: "POST /exportar"
+description: "POST /api/estadisticas/exportar generates a multi-sheet Excel workbook with flat, grouped, and chart statistics based on the provided filters."
+---
+
+The **statistics export** endpoint accepts filter criteria in a JSON request body and responds with a binary Excel workbook (`.xlsx`) containing multiple sheets. Unlike the GET export endpoints in the search module, this endpoint uses a `POST` method so that filters are transmitted as structured JSON rather than query string parameters. The generated workbook consolidates the flat report, grouped summary, and a chart-ready data sheet into a single download.
+
+## Endpoint
+
+```
+POST /api/estadisticas/exportar
+```
+
+**Authentication:** `Authorization: Bearer <token>`
+
+---
+
+## Request body
+
+The request body must be a JSON object containing a `filtros` key with the filter criteria.
+
+**Content-Type:** `application/json`
+
+<ParamField body="idSala" type="integer">
+  Restrict the export to appeals belonging to a specific sala. Accepts the numeric ID of the sala.
+</ParamField>
+
+<ParamField body="idNomenclatura" type="integer">
+  Restrict the export to a specific nomenclatura classification. Accepts the numeric ID of the nomenclatura.
+</ParamField>
+
+<ParamField body="idApelacion" type="integer">
+  Restrict the export to a specific appeal type. Accepts the numeric ID of the appeal type.
+</ParamField>
+
+<ParamField body="fechaInicio" type="string (date)">
+  Start of the date range applied to appeal reception timestamps. ISO 8601 format: `YYYY-MM-DD`.
+</ParamField>
+
+<ParamField body="fechaFin" type="string (date)">
+  End of the date range applied to appeal reception timestamps. ISO 8601 format: `YYYY-MM-DD`.
+</ParamField>
+
+<Note>
+  At least one filter field must be present and non-empty. A request body with an empty `filtros` object — or a body that omits all filter keys — will receive a `400 Bad Request` response.
+</Note>
+
+### Example request body
+
+```json
+{
+  "idSala": 1,
+  "fechaInicio": "2024-01-01",
+  "fechaFin": "2024-12-31"
+}
+```
+
+---
+
+## Response `200` — Excel workbook
+
+The response is a binary Excel file stream. The file contains **three sheets**:
+
+| Sheet name | Content |
+|------------|---------|
+| **plano** | Row-level flat statistical records equivalent to `GET /api/estadisticas/plano` (unpaginated). |
+| **agrupado** | Summary rows grouped by sala, equivalent to the `grupos` array from `GET /api/estadisticas/agrupado`. |
+| **gráfico** | Chart-ready data derived from the grouped data, formatted for direct use as a chart data source in Excel. |
+
+**Response headers:**
+
+| Header | Value |
+|--------|-------|
+| `Content-Type` | `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` |
+| `Content-Disposition` | `attachment; filename=estadisticas.xlsx` |
+
+**Body:** Binary `.xlsx` file stream. Save the response body directly to a file.
+
+<Tip>
+  When calling this endpoint from a browser or front-end client, use the `Content-Disposition` header to trigger the file-download dialog. With `fetch`, read the response as a `Blob` and create an object URL.
+</Tip>
+
+---
+
+## Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `400 Bad Request` | The request body contains no valid filter fields, or all filter values are empty. |
+| `401 Unauthorized` | Missing or invalid `Authorization` bearer token. |
+
+---
+
+## Examples
+
+### Export statistics for a full year
+
+```bash
+curl -X POST http://localhost:4000/api/estadisticas/exportar \
+  -H 'Authorization: Bearer <token>' \
+  -H 'Content-Type: application/json' \
+  -d '{"idSala": 1, "fechaInicio": "2024-01-01", "fechaFin": "2024-12-31"}' \
+  -o estadisticas.xlsx
+```
+
+### Export filtered by nomenclatura and appeal type
+
+```bash
+curl -X POST http://localhost:4000/api/estadisticas/exportar \
+  -H 'Authorization: Bearer <token>' \
+  -H 'Content-Type: application/json' \
+  -d '{"idNomenclatura": 2, "idApelacion": 5, "fechaInicio": "2023-01-01", "fechaFin": "2023-12-31"}' \
+  -o estadisticas.xlsx
+```
+
+### JavaScript (fetch) example
+
+```js
+const response = await fetch('http://localhost:4000/api/estadisticas/exportar', {
+  method: 'POST',
+  headers: {
+    'Authorization': 'Bearer <token>',
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    idSala: 1,
+    fechaInicio: '2024-01-01',
+    fechaFin: '2024-12-31',
+  }),
+});
+
+if (!response.ok) {
+  throw new Error(`Export failed: ${response.status}`);
+}
+
+const blob = await response.blob();
+const url = URL.createObjectURL(blob);
+const a = document.createElement('a');
+a.href = url;
+a.download = 'estadisticas.xlsx';
+a.click();
+URL.revokeObjectURL(url);
+```
